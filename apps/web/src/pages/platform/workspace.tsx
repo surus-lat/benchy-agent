@@ -938,6 +938,8 @@ function Authoring({
   const [filter, setFilter] = useState<"all" | "pend" | "issues">("all");
   const [batchOpen, setBatchOpen] = useState(false);
   const [batchN, setBatchN] = useState(5);
+  // Review mode: go through pending questions one by one
+  const [reviewMode, setReviewMode] = useState(false);
   // Papers still waiting for the org's checklist: with library papers valid by
   // construction, these are exactly the uploaded PDFs not yet validated.
   const pendingCount = papers.length - validPapers.length;
@@ -955,6 +957,7 @@ function Authoring({
   const qs = exam.questions;
   const approved = qs.filter((x) => x.status === "done").length;
   const verified = qs.filter((x) => !!x.review).length;
+  const pending = qs.filter((x) => isPending(x));
 
   // What comes after writing questions, in the toolbar's corner. With no rubric
   // the next step is writing it: nothing here can be verified or approved.
@@ -1067,6 +1070,67 @@ function Authoring({
     setSearch("");
   };
 
+  // Review mode: keyboard shortcuts A/C/D for Approve/Correct/Discard
+  useEffect(() => {
+    if (!reviewMode || blocked) return;
+    const onKey = (e: KeyboardEvent) => {
+      // Don't trigger if typing in an input or textarea
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      const currentPending = pending.find((p) => p.index >= (q?.index ?? 0)) ?? pending[0];
+      if (!currentPending) return;
+
+      const key = e.key.toLowerCase();
+      if (key === "a") {
+        // Approve
+        onApprove(currentPending);
+        const nextPending = pending.find((p) => p.index > currentPending.index);
+        if (nextPending) setQIndex(nextPending.index);
+      } else if (key === "c") {
+        // Correct - just focuses the editor
+        setQIndex(currentPending.index);
+        setReviewMode(false);
+      } else if (key === "d") {
+        // Discard
+        onDelete(currentPending);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [reviewMode, blocked, pending, q, onApprove, onDelete, setQIndex]);
+
+  // Auto-advance in review mode after approval
+  const handleReviewApprove = (question: Question) => {
+    onApprove(question);
+    const nextPending = pending.find((p) => p.index > question.index);
+    if (nextPending) {
+      setQIndex(nextPending.index);
+    } else if (pending.length <= 1) {
+      // All done, exit review mode
+      setReviewMode(false);
+    }
+  };
+
+  // If in review mode, show the review UI
+  if (reviewMode && pending.length > 0) {
+    const currentPending = pending.find((p) => p.index >= (q?.index ?? 0)) ?? pending[0];
+    return (
+      <ReviewMode
+        question={currentPending}
+        pending={pending}
+        criteria={exam.criteria ?? []}
+        papers={papers}
+        blocked={blocked}
+        onApprove={() => handleReviewApprove(currentPending)}
+        onCorrect={() => {
+          setQIndex(currentPending.index);
+          setReviewMode(false);
+        }}
+        onDiscard={() => onDelete(currentPending)}
+        onExit={() => setReviewMode(false)}
+      />
+    );
+  }
+
   return (
     <div className="ws-aut">
       <aside className="ws-qlist" aria-label="Preguntas">
@@ -1076,6 +1140,12 @@ function Authoring({
             <span>Preguntas</span>
             <span>{qs.length}</span>
           </div>
+          {pending.length > 0 && editable && !frozen && (
+            <button className="ws-review-btn" onClick={() => setReviewMode(true)}>
+              <span className="mono amber">[···]</span>
+              Revisar de a una · faltan {pending.length}
+            </button>
+          )}
           <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar pregunta…" aria-label="Buscar pregunta" spellCheck={false} />
           {editable && (
           <div role="group" aria-label="Filtrar" className="ws-pills">
@@ -1426,6 +1496,119 @@ function Authoring({
             papers={papers}
           />
         )}
+      </div>
+    </div>
+  );
+}
+
+/** Review mode: focused view to go through pending questions one by one. */
+function ReviewMode({
+  question,
+  pending,
+  criteria,
+  papers,
+  blocked,
+  onApprove,
+  onCorrect,
+  onDiscard,
+  onExit,
+}: {
+  question: Question;
+  pending: Question[];
+  criteria: Criterion[];
+  papers: Source[];
+  blocked: boolean;
+  onApprove: () => void;
+  onCorrect: () => void;
+  onDiscard: () => void;
+  onExit: () => void;
+}) {
+  const position = pending.findIndex((p) => p.index === question.index) + 1;
+  const agent = byAgent(question.meta);
+  const hasObjection = question.review && criteria.some((c) => criterionMet(question.review!, c) === false);
+
+  return (
+    <div className="ws-review">
+      <div className="ws-review-head">
+        <button className="ws-btn-line sm" onClick={onExit}>
+          ← Volver a la lista
+        </button>
+        <div className="ws-review-counter">
+          <span className="mono amber">{position}</span>
+          <span className="muted">de</span>
+          <span className="mono">{pending.length}</span>
+          <span className="label">por revisar</span>
+        </div>
+        <div className="ws-review-progress">
+          <span style={{ width: `${(position / pending.length) * 100}%` }} />
+        </div>
+      </div>
+
+      <div className="ws-review-card">
+        <div className="ws-review-status">
+          <span className="badge amber">Pendiente de tu revisión</span>
+          {question.meta.tags?.map((t) => (
+            <span key={t} className="ws-chip">{t}</span>
+          ))}
+        </div>
+
+        <h3 className="ws-review-q">{question.text}</h3>
+
+        <div className="ws-review-answer">
+          <p className="ws-eyebrow">Respuesta experta</p>
+          <p className="text">{question.answer}</p>
+        </div>
+
+        {question.meta.sources && question.meta.sources.length > 0 && (
+          <div className="ws-review-sources">
+            <p className="ws-eyebrow">Fuentes</p>
+            {question.meta.sources.map((s, i) => {
+              const cited = citation(s, papers);
+              return (
+                <span key={i} className="source">
+                  📄 {cited?.source.title ?? s}
+                  {cited?.page && ` · p. ${cited.page}`}
+                </span>
+              );
+            })}
+          </div>
+        )}
+
+        {hasObjection && (
+          <div className="ws-review-objection">
+            <p className="ws-eyebrow amber">Segunda lectura · objeción</p>
+            {criteria.map((c) => {
+              const met = question.review ? criterionMet(question.review, c) : null;
+              const why = question.review?.criteria?.[c.key]?.justification;
+              if (met !== false) return null;
+              return (
+                <p key={c.key} className="obj">
+                  <strong>Objeción:</strong> {why || `No cumple el criterio: ${c.description}`}
+                </p>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="ws-review-actions">
+          <button className="ws-btn-dark" onClick={onApprove} disabled={blocked}>
+            Aprobar <span className="kbd">A</span>
+          </button>
+          <button className="ws-btn-line" onClick={onCorrect} disabled={blocked}>
+            Corregir <span className="kbd">C</span>
+          </button>
+          <button className="ws-btn-line" onClick={onDiscard} disabled={blocked}>
+            Descartar <span className="kbd">D</span>
+          </button>
+          <span className="ws-review-byline">
+            {agent ? "Escrita por tu asistente" : question.meta.by ? `Escrita por ${question.meta.by}` : "Escrita en la interfaz"}
+            {" · sin aprobar todavía"}
+          </span>
+        </div>
+
+        <p className="ws-review-hint">
+          Al aprobar, la pregunta entra al examen con tu nombre y pasás a la siguiente pendiente.
+        </p>
       </div>
     </div>
   );
