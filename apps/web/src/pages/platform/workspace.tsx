@@ -2642,8 +2642,10 @@ function EvaluationStage({
   const results = useRunResults(bench);
   const { analysis, error: analysisError, retry: retryAnalysis } = useAnalysis(bench);
   const board = rankedRuns(results, analysis);
-  // If the last run was started with unapproved questions, mark it as a trial run.
-  const [trialRun, setTrialRun] = useState(unapproved > 0);
+  // Derived: trial run if there are unapproved questions OR any model's run is stale (different exam version).
+  // This persists across reloads by deriving from data, not storing in state.
+  const anyStale = analysis?.models.some((m) => m.stale) ?? false;
+  const trialRun = board.length > 0 && (unapproved > 0 || anyStale);
 
   // Where to go from here, in the toolbar's corner: with no rubric the next
   // step is writing it, otherwise reading what the run returned.
@@ -2663,9 +2665,8 @@ function EvaluationStage({
   const start = useCallback(async () => {
     const chosen = models.filter((m) => selected.has(m));
     if (!bench.validation?.ok || chosen.length === 0 || running || noCriteria || catalogLoading || !!catalogError || !judge || judgeSaving === "saving" || judgeSaving === "error") return;
-    setTrialRun(unapproved > 0);
     await evaluation.start(chosen);
-  }, [models, selected, running, evaluation, noCriteria, bench.validation?.ok, catalogLoading, catalogError, judge, judgeSaving, unapproved]);
+  }, [models, selected, running, evaluation, noCriteria, bench.validation?.ok, catalogLoading, catalogError, judge, judgeSaving]);
 
   // The toolbar's "Ejecutar evaluación" and B's chip land here, once the models are known.
   const handled = useRef(runRequest);
@@ -2796,13 +2797,15 @@ function EvaluationStage({
 
       <div className="ws-card ws-pad ws-results">
         <p className="ws-eyebrow">{board.length ? "La corrida · abrí un modelo para ver sus respuestas" : "La corrida"}</p>
-        {trialRun && board.length > 0 && (
+        {trialRun && (
           <p className="ws-trial-run" role="status">
             <span className="mono amber">[DE PRUEBA]</span>{" "}
             Estos resultados son una prueba, no un resultado para publicar.{" "}
             {unapproved > 0
               ? `Faltan aprobar ${unapproved} ${unapproved === 1 ? "pregunta" : "preguntas"} para que el examen esté listo.`
-              : "Ahora el examen está aprobado: volvé a evaluar para un resultado válido."}
+              : anyStale
+                ? "Esta corrida es de una versión anterior del examen: volvé a evaluar para un resultado válido."
+                : "Ahora el examen está aprobado: volvé a evaluar para un resultado válido."}
           </p>
         )}
         {evaluation.statusError && <p role="alert" className="ws-note">No pudimos leer el estado de la corrida. <button className="ws-link" onClick={() => void evaluation.reload()}>Actualizar estado</button></p>}

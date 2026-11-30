@@ -124,8 +124,9 @@ export function ResultsStage({
   const ev = evaluation.evaluation;
   const running = !!ev && (ev.state === "running" || ev.state === "reporting");
 
-  // Show trial run warning if there are unapproved questions
-  const isTrialRun = unapproved > 0 && models.length > 0;
+  // Derived: trial run if there are unapproved questions OR any model's run is stale (different exam version).
+  const anyStale = analysis?.models.some((m) => m.stale) ?? false;
+  const isTrialRun = models.length > 0 && (unapproved > 0 || anyStale);
 
   return (
     <>
@@ -142,7 +143,9 @@ export function ResultsStage({
                 <p className="ws-trial-mark">
                   <span className="mono amber">[DE PRUEBA]</span>{" "}
                   Estos resultados son una prueba, no un resultado para publicar.{" "}
-                  Faltan aprobar {unapproved} {unapproved === 1 ? "pregunta" : "preguntas"}.
+                  {unapproved > 0
+                    ? `Faltan aprobar ${unapproved} ${unapproved === 1 ? "pregunta" : "preguntas"}.`
+                    : "Esta corrida es de una versión anterior del examen."}
                 </p>
               )}
               <p className="disclaimer">
