@@ -17,6 +17,13 @@ import { parseDocument, YAMLMap, type Document } from "yaml";
 
 export type ExamRow = { input: Record<string, unknown>; expected: Record<string, unknown> };
 
+/** The researcher's dissent from an objection the judge raised. */
+export type Dissent = {
+  text: string;
+  by: string;
+  at: string; // ISO date
+};
+
 export type QuestionMeta = {
   why?: string;
   sources?: string[];
@@ -28,6 +35,8 @@ export type QuestionMeta = {
   /** Who approved it and when (ISO), set by the app. */
   approved_by?: string;
   approved_at?: string;
+  /** The researcher's dissent from an objection the judge raised. Optional. */
+  dissent?: Dissent;
 };
 
 /** Written by the org's agent (the skill writes by: "agente"). */

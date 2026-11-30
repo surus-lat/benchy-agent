@@ -1112,6 +1112,18 @@ function Authoring({
     }
   };
 
+  /** Save a dissent for a question: the researcher disagrees with the judge's objection. */
+  const saveDissent = (question: Question, text: string) => {
+    const meta = [...exam.meta];
+    while (meta.length < exam.rows.length) meta.push({});
+    meta[question.index] = {
+      ...meta[question.index],
+      dissent: { text, by: author, at: new Date().toISOString() },
+    };
+    exam.updateMeta(meta);
+    pushEvent({ who: "Vos", path: `${question.num}.dissent`, change: "registraste tu desacuerdo", open: () => setQIndex(question.index) });
+  };
+
   // If in review mode, show the review UI
   if (reviewMode && pending.length > 0) {
     const currentPending = pending.find((p) => p.index >= (q?.index ?? 0)) ?? pending[0];
@@ -1122,12 +1134,14 @@ function Authoring({
         criteria={exam.criteria ?? []}
         papers={papers}
         blocked={blocked}
+        author={author}
         onApprove={() => handleReviewApprove(currentPending)}
         onCorrect={() => {
           setQIndex(currentPending.index);
           setReviewMode(false);
         }}
         onDiscard={() => onDelete(currentPending)}
+        onDissent={saveDissent}
         onExit={() => setReviewMode(false)}
       />
     );
@@ -1495,6 +1509,7 @@ function Authoring({
             onReview={onReview}
             reviewing={reviewing}
             onApprove={() => onApprove(q)}
+            onDissent={(text) => saveDissent(q, text)}
             papers={papers}
           />
         )}
@@ -1510,9 +1525,11 @@ function ReviewMode({
   criteria,
   papers,
   blocked,
+  author,
   onApprove,
   onCorrect,
   onDiscard,
+  onDissent,
   onExit,
 }: {
   question: Question;
@@ -1520,14 +1537,27 @@ function ReviewMode({
   criteria: Criterion[];
   papers: Source[];
   blocked: boolean;
+  /** The researcher's name, for recording dissent. */
+  author: string;
   onApprove: () => void;
   onCorrect: () => void;
   onDiscard: () => void;
+  /** Save a dissent for this question. */
+  onDissent: (q: Question, text: string) => void;
   onExit: () => void;
 }) {
   const position = pending.findIndex((p) => p.index === question.index) + 1;
   const agent = byAgent(question.meta);
   const hasObjection = question.review && criteria.some((c) => criterionMet(question.review!, c) === false);
+  const [dissentOpen, setDissentOpen] = useState(false);
+  const [dissentText, setDissentText] = useState("");
+
+  const submitDissent = () => {
+    if (!dissentText.trim()) return;
+    onDissent(question, dissentText.trim());
+    setDissentText("");
+    setDissentOpen(false);
+  };
 
   return (
     <div className="ws-review">
@@ -1589,6 +1619,32 @@ function ReviewMode({
                 </p>
               );
             })}
+            {question.meta.dissent ? (
+              <p className="ws-dissent-saved">
+                <strong>No coincidís:</strong> {question.meta.dissent.text} · {question.meta.dissent.by} · {new Date(question.meta.dissent.at).toLocaleDateString("es-AR")}
+              </p>
+            ) : dissentOpen ? (
+              <div className="ws-dissent-form">
+                <textarea
+                  value={dissentText}
+                  onChange={(e) => setDissentText(e.target.value)}
+                  placeholder="¿Por qué no? Tu fundamentación queda registrada junto a la pregunta."
+                  rows={3}
+                />
+                <div className="ws-dissent-actions">
+                  <button className="ws-btn-dark sm" onClick={submitDissent} disabled={!dissentText.trim() || blocked}>
+                    Guardar
+                  </button>
+                  <button className="ws-btn-line sm" onClick={() => { setDissentOpen(false); setDissentText(""); }}>
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button className="ws-btn-line sm" onClick={() => setDissentOpen(true)} disabled={blocked}>
+                No coincido
+              </button>
+            )}
           </div>
         )}
 
@@ -1743,6 +1799,7 @@ function QuestionEditor({
   onReview,
   reviewing,
   onApprove,
+  onDissent,
   papers,
 }: {
   q: Question;
@@ -1763,6 +1820,8 @@ function QuestionEditor({
   onReview: () => void;
   reviewing: boolean;
   onApprove: () => void;
+  /** Save a dissent for this question. */
+  onDissent: (text: string) => void;
   papers: Source[];
 }) {
   const agent = byAgent(q.meta);
@@ -1773,6 +1832,9 @@ function QuestionEditor({
   // Approval comes after the grader's verification of the answer as it stands.
   const canApprove = (q.status === "progress" || q.status === "new") && !!q.review;
   const missed = q.review ? criteria.filter((c) => criterionMet(q.review!, c) === false).length : 0;
+  // Dissent form state
+  const [dissentOpen, setDissentOpen] = useState(false);
+  const [dissentText, setDissentText] = useState("");
   return (
     <div className="ws-twocol">
       {/* The question and, right below it, its answer: read one, write the other. */}
@@ -1896,6 +1958,35 @@ function QuestionEditor({
                   );
                 })}
               </div>
+              {/* Dissent: the researcher disagrees with the judge's objection */}
+              {missed > 0 && (
+                q.meta.dissent ? (
+                  <p className="ws-dissent-saved">
+                    <strong>No coincidís:</strong> {q.meta.dissent.text} · {q.meta.dissent.by} · {new Date(q.meta.dissent.at).toLocaleDateString("es-AR")}
+                  </p>
+                ) : dissentOpen ? (
+                  <div className="ws-dissent-form">
+                    <textarea
+                      value={dissentText}
+                      onChange={(e) => setDissentText(e.target.value)}
+                      placeholder="¿Por qué no? Tu fundamentación queda registrada junto a la pregunta."
+                      rows={3}
+                    />
+                    <div className="ws-dissent-actions">
+                      <button className="ws-btn-dark sm" onClick={() => { onDissent(dissentText.trim()); setDissentText(""); setDissentOpen(false); }} disabled={!dissentText.trim() || blocked}>
+                        Guardar
+                      </button>
+                      <button className="ws-btn-line sm" onClick={() => { setDissentOpen(false); setDissentText(""); }}>
+                        Cancelar
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button className="ws-btn-line sm" onClick={() => setDissentOpen(true)} disabled={blocked}>
+                    No coincido
+                  </button>
+                )
+              )}
             </>
           ) : (
             <p className="ws-note">

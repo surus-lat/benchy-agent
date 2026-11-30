@@ -257,6 +257,16 @@
 .ws-review-actions .ws-btn-line .kbd { border-color: var(--line-strong); background: var(--paper-2); color: var(--muted); }
 .ws-review-byline { margin-left: auto; font-size: 11.5px; color: var(--muted); }
 .ws-review-hint { margin-top: 14px; font-size: 12px; color: var(--muted); }
+
+/* Dissent: the researcher disagrees with the judge's objection */
+.ws-dissent-saved { margin: 10px 0 0; padding: 10px 12px; background: rgba(42, 46, 58, 0.04); border: 1px solid var(--line-soft); border-radius: 8px; font-size: 13px; line-height: 1.5; color: var(--ink-soft); }
+.ws-dissent-saved strong { color: var(--ink); }
+.ws-dissent-form { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.ws-dissent-form textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font: 13px var(--sans); color: var(--ink); line-height: 1.5; resize: vertical; }
+.ws-dissent-form textarea:focus { outline: none; border-color: var(--ink); }
+.ws-dissent-form textarea::placeholder { color: var(--muted); }
+.ws-dissent-actions { display: flex; gap: 8px; }
+
 .ws-batch { position: absolute; left: 10px; right: 10px; bottom: 48px; z-index: 3; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: 0 12px 28px -14px rgba(42, 46, 58, 0.3); transform-origin: bottom center; animation: ws-pop 200ms var(--eo) both; }
 .ws-batch .h { padding: 12px 12px 4px; font-size: 14px; font-weight: 600; }
 .ws-batch .h span { font-weight: 400; font-size: 12.5px; color: var(--body); }

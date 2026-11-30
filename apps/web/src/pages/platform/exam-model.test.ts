@@ -33,6 +33,7 @@ import {
   EMPTY_DESIGN,
   type Quality,
   type Review,
+  type Dissent,
 } from "./exam-model";
 
 const YAML = `# Etnografía andina
@@ -500,5 +501,33 @@ describe("question quality", () => {
   it("no scoring leaves the questions untouched", () => {
     const qs = questionsFrom(parseExam(row("a?", "A")), [{}], null);
     expect(questionsQuality(qs, null)).toBe(qs);
+  });
+});
+
+describe("dissent", () => {
+  it("round-trips through parseMeta and serializeMeta", () => {
+    const dissent: Dissent = { text: "No coincido porque…", by: "Ana", at: "2026-11-30T12:00:00Z" };
+    const meta = [{ status: "approved" as const, dissent }];
+    const text = serializeMeta(meta);
+    const parsed = parseMeta(text);
+    expect(parsed[0].dissent).toEqual(dissent);
+  });
+
+  it("reads rows without dissent as before (retrocompatibility)", () => {
+    const meta = parseMeta(JSON.stringify({ rows: [{ status: "draft", why: "pone a prueba c1" }] }));
+    expect(meta[0].dissent).toBeUndefined();
+    expect(meta[0].why).toBe("pone a prueba c1");
+  });
+
+  it("preserves dissent when modifying other fields", () => {
+    const original = [{ status: "approved" as const, dissent: { text: "Mi objeción", by: "Juan", at: "2026-11-30T10:00:00Z" } }];
+    const text = serializeMeta(original);
+    const parsed = parseMeta(text);
+    // Simulate modifying another field
+    parsed[0].why = "nuevo porqué";
+    const reserialized = serializeMeta(parsed);
+    const reparsed = parseMeta(reserialized);
+    expect(reparsed[0].dissent).toEqual(original[0].dissent);
+    expect(reparsed[0].why).toBe("nuevo porqué");
   });
 });
