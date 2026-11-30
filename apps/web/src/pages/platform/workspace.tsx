@@ -1804,7 +1804,15 @@ function QuestionEditor({
           )}
           <div className="ws-byline">
             <span className="av">{agent ? "[·]" : (writer ?? "Vos").slice(0, 1).toUpperCase()}</span>
-            <span>{agent ? "Propuesta del agente" : writer ? `Escrita por ${writer}` : "Escrita en la interfaz"}</span>
+            <span>
+              {agent ? "Escrita por tu asistente" : writer ? `Escrita por ${writer}` : "Escrita en la interfaz"}
+              {q.status === "done" && (
+                <>
+                  {" · "}aprobada{q.meta.approved_by ? ` por ${q.meta.approved_by}` : ""}
+                  {q.meta.approved_at && ` el ${new Date(q.meta.approved_at).toLocaleDateString("es-AR")}`}
+                </>
+              )}
+            </span>
           </div>
         </div>
       </div>
