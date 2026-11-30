@@ -441,7 +441,7 @@ export default function Workspace({ slug, stage: stageParam }: { slug: string; s
         <div className="ws-mswitch">
           <button className={front === "A" ? "on" : ""} onClick={() => bringFront("A")}>A · Interfaz</button>
           <button className={front === "B" ? "on" : ""} onClick={() => bringFront("B")}>
-            B · Agente {unread ? `· ${unread}` : ""}
+            B · Tu asistente {unread ? `· ${unread}` : ""}
           </button>
         </div>
 
@@ -1832,7 +1832,7 @@ function QuestionEditor({
                 criterios de evaluación ni segunda lectura. La respuesta correcta es <span className="mono">{correctOptionKey(q.options, q.answer) ?? "—"}</span>.
               </p>
               <p className="ws-engine-line">
-                → en el motor: scoring.field_metrics.answer · casefold_strip · {total} filas en exam.jsonl
+                → {total} preguntas de opción múltiple en el examen
               </p>
             </div>
           </>
@@ -1864,8 +1864,8 @@ function QuestionEditor({
             );
           })}
           <p className="ws-engine-line">
-            → en el motor: un campo answer juzgado con {criteria.length} criterios
-            {criteria.length > 0 ? ` · pesos ${criteria.map((c) => c.weight).join(" / ")}` : ""} · {total} filas en exam.jsonl
+            → {total} preguntas abiertas · {criteria.length} criterios de evaluación
+            {criteria.length > 0 ? ` · pesos ${criteria.map((c) => c.weight).join(" / ")}` : ""}
           </p>
         </div>
 

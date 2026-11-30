@@ -109,8 +109,7 @@ function Shell() {
       {notProvisioned && (
         <div className="bp-banner" role="status">
           <span className="dot" style={{ background: "var(--amber)" }} />
-          El agente de tu organización todavía no está activo. Te avisamos apenas esté listo.
-          <span className="code">AGENT_NOT_PROVISIONED</span>
+          Tu asistente todavía no está activo. Te avisamos apenas esté listo.
         </div>
       )}
 
