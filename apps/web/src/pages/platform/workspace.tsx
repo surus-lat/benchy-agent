@@ -2897,7 +2897,7 @@ function AgentWindow({
   };
 
   return (
-    <section className={`ws-win ws-b${front === "B" ? " front" : ""}${instant ? " instant" : ""}`} aria-label="B · Agente">
+    <section className={`ws-win ws-b${front === "B" ? " front" : ""}${instant ? " instant" : ""}`} aria-label="Tu asistente">
       <div className="ws-b-main">
         <div className="ws-b-head">
           <span className="ws-tag b">B</span>
@@ -3045,7 +3045,7 @@ function AgentWindow({
       </div>
       <button className="ws-strip" onClick={() => onFront("B")} aria-label="Expandir el panel del agente" title="Expandir el panel del agente (⌘J)">
         <span className="d" />
-        <span className="v">B · Agente</span>
+        <span className="v">Tu asistente</span>
         {unread > 0 && <span className="ws-unread">{unread}</span>}
       </button>
     </section>

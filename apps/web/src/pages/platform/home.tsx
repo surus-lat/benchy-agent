@@ -289,7 +289,7 @@ const FILES: Record<string, string> = {
 
 /** One line of the record: "Ana editó las preguntas y respuestas". */
 export function activityLine(a: Activity): string {
-  if (a.kind === "edit") return `${a.who} editó ${FILES[a.detail] ?? a.detail}`;
+  if (a.kind === "edit") return `${a.who} editó ${FILES[a.detail] ?? "un archivo del benchmark"}`;
   return `${a.who} ${a.detail}`;
 }
 
