@@ -66,6 +66,16 @@ const STAGES = [
 ] as const;
 type Stage = (typeof STAGES)[number][0];
 
+/** What each stage is for — the researcher reads this, not the stage number. */
+const STAGE_WHY: Record<Stage, string> = {
+  criterios: "Definís qué querés averiguar y cómo se mide cada respuesta.",
+  fuentes: "Elegís los papers de donde salen las preguntas.",
+  autoria: "Revisás cada pregunta y su respuesta experta. Nada entra sin tu aprobación.",
+  evaluacion: "Elegís los modelos y corrés la evaluación.",
+  resultados: "Leés lo que arrojó la evaluación, modelo por modelo.",
+  publicacion: "Publicás los resultados y el informe con tu nombre.",
+};
+
 const BRACKET: Record<QStatus, [string, string]> = {
   done: ["[✓]", "ok"],
   progress: ["[·]", "amber"],
@@ -445,6 +455,13 @@ export default function Workspace({ slug, stage: stageParam }: { slug: string; s
             </div>
           </div>
 
+          <StageBanner
+            stage={stage}
+            purpose={exam.design.purpose}
+            cta={cta}
+            onCriteria={() => go("criterios")}
+          />
+
           {exam.error && (
             <p className="ws-alert" role="alert">
               {exam.error}
@@ -676,6 +693,49 @@ function ValidationBadge({ bench }: { bench: BenchSummary }) {
     <span className="ws-ver err" title={v.error.message}>
       ✕ {v.error.code}
     </span>
+  );
+}
+
+/** Persistent banner below the tabs: the research question, the step, and what this step is for. */
+function StageBanner({
+  stage,
+  purpose,
+  cta,
+  onCriteria,
+}: {
+  stage: Stage;
+  purpose: string;
+  cta: StageCta | null;
+  onCriteria: () => void;
+}) {
+  const stageIndex = STAGES.findIndex(([k]) => k === stage);
+  const stepNum = stageIndex + 1;
+  const why = STAGE_WHY[stage];
+  const hasPurpose = !!purpose.trim();
+
+  return (
+    <div className="ws-banner">
+      <div className="ws-banner-purpose">
+        <span className="k">Tu pregunta</span>
+        {hasPurpose ? (
+          <span className="q">{purpose}</span>
+        ) : (
+          <button className="ws-link" onClick={onCriteria}>
+            Definí qué querés averiguar →
+          </button>
+        )}
+      </div>
+      <div className="ws-banner-step">
+        <span className="mono">Paso {stepNum} de 6</span>
+      </div>
+      <div className="ws-banner-why">{why}</div>
+      {cta && cta.disabled && cta.tip && (
+        <div className="ws-banner-next">
+          <span className="mono amber">[·]</span>
+          <span>{cta.tip.split(".")[0]}.</span>
+        </div>
+      )}
+    </div>
   );
 }
 
