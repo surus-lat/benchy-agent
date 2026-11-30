@@ -406,9 +406,9 @@ export default function Workspace({ slug, stage: stageParam }: { slug: string; s
   const running = evaluation.active;
   const busy = chat.pending || reviewing || scoring;
   const statusText = reviewing
-    ? `Tu asistente está haciendo la segunda lectura de ${qs.length} respuestas expertas…`
+    ? `El juez está haciendo la segunda lectura de ${qs.length} respuestas expertas…`
     : scoring
-      ? `Tu asistente está midiendo la calidad de ${qs.length} preguntas…`
+      ? `El juez está midiendo la calidad de ${qs.length} preguntas…`
     : ev?.state === "running"
       ? `Evaluando ${ev.models.length} ${ev.models.length === 1 ? "modelo" : "modelos"} sobre ${qs.length} preguntas… ${ev.models.filter((m) => m.state === "done" || m.state === "error").length}/${ev.models.length} terminados`
       : ev?.state === "reporting"
@@ -416,7 +416,7 @@ export default function Workspace({ slug, stage: stageParam }: { slug: string; s
       : chat.pending || serverTurn
         ? "El agente está trabajando…"
         : noCriteria
-          ? "Sin criterios de evaluación: el asistente no tiene con qué medir"
+          ? "Sin criterios de evaluación: el juez no tiene con qué medir"
           : openExam
           ? `${approved} de ${qs.length} preguntas aprobadas`
           : mcExam
@@ -968,7 +968,7 @@ function Authoring({
     noCriteria
       ? {
           label: "Ir a Criterios",
-          tip: "01 · Criterios. Sin criterios tu asistente no tiene con qué medir estas respuestas: escribilos o pedile al agente que los baje de tu diseño antes de evaluar.",
+          tip: "01 · Criterios. Sin criterios el juez no tiene con qué medir estas respuestas: escribilos o pedile al agente que los baje de tu diseño antes de evaluar.",
           onClick: onCriteria,
         }
       : {
@@ -976,8 +976,8 @@ function Authoring({
           tip: !openExam
             ? "04 · Evaluación. Este examen se corrige por coincidencia exacta: no hay segunda lectura ni preguntas que aprobar. Elegí los modelos y corré la evaluación."
             : ready
-              ? "04 · Evaluación. Tu asistente revisó las respuestas expertas y aprobaste todas: elegí los modelos y corré la evaluación."
-              : "04 · Evaluación. Cuando tu asistente haya hecho la segunda lectura y hayas aprobado cada pregunta, el examen queda listo. Podés evaluar igual para probar, pero el resultado para publicar sale del examen aprobado.",
+              ? "04 · Evaluación. El juez revisó las respuestas expertas y aprobaste todas: elegí los modelos y corré la evaluación."
+              : "04 · Evaluación. Cuando el juez haya hecho la segunda lectura y hayas aprobado cada pregunta, el examen queda listo. Podés evaluar igual para probar, pero el resultado para publicar sale del examen aprobado.",
           onClick: onNext,
         },
   );
@@ -1383,7 +1383,7 @@ function Authoring({
             <span className="txt">
               {criteriaCount === 0 ? (
                 <>
-                  <strong>Sin criterios de evaluación.</strong> Tu asistente no tiene con qué medir estas respuestas: escribilos
+                  <strong>Sin criterios de evaluación.</strong> El juez no tiene con qué medir estas respuestas: escribilos
                   o pedile al agente que los genere antes de la segunda lectura.{" "}
                   <button className="ws-link" onClick={onCriteria}>
                     Ir a Criterios ↗
@@ -1395,7 +1395,7 @@ function Authoring({
                     {approved} de {qs.length} preguntas aprobadas.
                   </strong>{" "}
                   {verified === qs.length
-                    ? "Tu asistente leyó todas las respuestas expertas."
+                    ? "El juez leyó todas las respuestas expertas."
                     : `${verified} de ${qs.length} respuestas con segunda lectura.`}{" "}
                   La segunda lectura busca objeciones a la respuesta experta; aprobar la pregunta sigue
                   siendo tu decisión.
@@ -1421,7 +1421,7 @@ function Authoring({
           <div className="ws-ready" role="status">
             <span className="mono ok">[✓]</span>
             <span>
-              <strong>Examen listo.</strong> Tu asistente revisó las {qs.length} respuestas expertas y aprobaste todas. El siguiente paso es elegir los
+              <strong>Examen listo.</strong> El juez revisó las {qs.length} respuestas expertas y aprobaste todas. El siguiente paso es elegir los
               modelos y evaluarlos.
             </span>
           </div>
@@ -1474,7 +1474,7 @@ function Authoring({
               title="Todavía no hay preguntas"
               text={
                 noCriteria
-                  ? "Antes que las preguntas vienen los criterios: sin ellos tu asistente no tiene con qué comparar cada respuesta. Bajalos de tu diseño en 01 · Criterios y volvé por el primer lote. O escribí la primera pregunta vos."
+                  ? "Antes que las preguntas vienen los criterios: sin ellos el juez no tiene con qué comparar cada respuesta. Bajalos de tu diseño en 01 · Criterios y volvé por el primer lote. O escribí la primera pregunta vos."
                   : `El agente puede escribir un primer lote a partir de ${validPapers.length === 1 ? "tu paper validado" : `tus ${validPapers.length} papers validados`}, para poner a prueba los criterios de 01 · Criterios. Cada pregunta lleva su respuesta experta y la página que la respalda. O escribí la primera vos.`
               }
               onAgent={noCriteria ? onCriteria : () => onBatch(5)}
@@ -1911,7 +1911,7 @@ function QuestionEditor({
         </div>
         <div className="ws-card ws-pad ws-rubric-mini">
           {criteria.length === 0 && (
-            <p className="ws-note fail">Sin criterios tu asistente no tiene con qué medir: escribilos en 01 · Criterios.</p>
+            <p className="ws-note fail">Sin criterios el juez no tiene con qué medir: escribilos en 01 · Criterios.</p>
           )}
           {criteria.map((c) => {
             const met = q.review ? criterionMet(q.review, c) : null;
@@ -1944,7 +1944,7 @@ function QuestionEditor({
           {q.review ? (
             <>
               <p className="ws-note">
-                Tu asistente comparó la respuesta experta con los {criteria.length} criterios. Las objeciones indican posibles problemas con la respuesta — vos decidís si coincidís.
+                El juez comparó la respuesta experta con los {criteria.length} criterios. Las objeciones indican posibles problemas con la respuesta — vos decidís si coincidís.
               </p>
               <div className="ws-approve-grid">
                 {criteria.map((c) => {
@@ -1991,7 +1991,7 @@ function QuestionEditor({
             </>
           ) : (
             <p className="ws-note">
-              Todavía no pasó la segunda lectura. Tu asistente busca objeciones a la respuesta experta; aprobar la pregunta sigue
+              Todavía no pasó la segunda lectura. El juez busca objeciones a la respuesta experta; aprobar la pregunta sigue
               siendo tu decisión.
             </p>
           )}
@@ -2022,7 +2022,7 @@ function QuestionEditor({
           {q.qualityStale ? (
             <p className="ws-note">La pregunta cambió desde la última medición: pedí otra segunda lectura.</p>
           ) : q.quality?.error ? (
-            <p className="ws-note">Tu asistente no pudo medir esta pregunta: {q.quality.error.message}</p>
+            <p className="ws-note">El juez no pudo medir esta pregunta: {q.quality.error.message}</p>
           ) : q.quality ? (
             <>
               {QUALITY_CRITERIA.map((name) => {
@@ -2650,7 +2650,7 @@ function EvaluationStage({
   useStageCta(setStageCta, noCriteria
     ? {
         label: "Ir a Criterios",
-        tip: "01 · Criterios. Sin criterios tu asistente no tiene con qué medir: escribilos o pedile al agente que los genere antes de evaluar.",
+        tip: "01 · Criterios. Sin criterios el juez no tiene con qué medir: escribilos o pedile al agente que los genere antes de evaluar.",
         onClick: onCriteria,
       }
     : {
@@ -2764,7 +2764,7 @@ function EvaluationStage({
         )}
         {noCriteria && (
           <p className="ws-eval-warn stop">
-            Sin criterios de evaluación tu asistente no tiene con qué medir: esta evaluación no se puede correr. Escribilos o
+            Sin criterios de evaluación el juez no tiene con qué medir: esta evaluación no se puede correr. Escribilos o
             pedile al agente que los genere.{" "}
             <button className="ws-link" onClick={onCriteria}>
               Ir a Criterios ↗
