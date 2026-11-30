@@ -28,6 +28,7 @@ import {
   serializeMeta,
   setCriterion,
   shareOf,
+  shouldSuppressShortcut,
   hasDesign,
   MAX_KEYWORDS,
   EMPTY_DESIGN,
@@ -529,5 +530,60 @@ describe("dissent", () => {
     const reparsed = parseMeta(reserialized);
     expect(reparsed[0].dissent).toEqual(original[0].dissent);
     expect(reparsed[0].why).toBe("nuevo porqué");
+  });
+});
+
+describe("shouldSuppressShortcut", () => {
+  /** Creates a mock event with the given properties. */
+  const mockEvent = (
+    opts: {
+      metaKey?: boolean;
+      ctrlKey?: boolean;
+      altKey?: boolean;
+      target?: { tagName: string; isContentEditable?: boolean } | null;
+    } = {},
+  ) => ({
+    metaKey: opts.metaKey ?? false,
+    ctrlKey: opts.ctrlKey ?? false,
+    altKey: opts.altKey ?? false,
+    target: opts.target ?? { tagName: "DIV", isContentEditable: false },
+  });
+
+  it("suppresses when metaKey is held", () => {
+    expect(shouldSuppressShortcut(mockEvent({ metaKey: true }))).toBe(true);
+  });
+
+  it("suppresses when ctrlKey is held", () => {
+    expect(shouldSuppressShortcut(mockEvent({ ctrlKey: true }))).toBe(true);
+  });
+
+  it("suppresses when altKey is held", () => {
+    expect(shouldSuppressShortcut(mockEvent({ altKey: true }))).toBe(true);
+  });
+
+  it("suppresses when target is an input", () => {
+    expect(shouldSuppressShortcut(mockEvent({ target: { tagName: "INPUT" } }))).toBe(true);
+  });
+
+  it("suppresses when target is a textarea", () => {
+    expect(shouldSuppressShortcut(mockEvent({ target: { tagName: "TEXTAREA" } }))).toBe(true);
+  });
+
+  it("suppresses when target is a select", () => {
+    expect(shouldSuppressShortcut(mockEvent({ target: { tagName: "SELECT" } }))).toBe(true);
+  });
+
+  it("suppresses when target is contentEditable", () => {
+    expect(shouldSuppressShortcut(mockEvent({ target: { tagName: "DIV", isContentEditable: true } }))).toBe(true);
+  });
+
+  it("allows shortcut when no modifiers and target is a regular element", () => {
+    expect(shouldSuppressShortcut(mockEvent())).toBe(false);
+    expect(shouldSuppressShortcut(mockEvent({ target: { tagName: "BUTTON" } }))).toBe(false);
+    expect(shouldSuppressShortcut(mockEvent({ target: { tagName: "SPAN" } }))).toBe(false);
+  });
+
+  it("handles null target gracefully", () => {
+    expect(shouldSuppressShortcut(mockEvent({ target: null }))).toBe(false);
   });
 });

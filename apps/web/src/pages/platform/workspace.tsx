@@ -19,6 +19,7 @@ import {
   QUALITY_CRITERIA,
   rubricMissing,
   shareOf,
+  shouldSuppressShortcut,
   titleOf,
   type Criterion,
   type Question,
@@ -1076,8 +1077,8 @@ function Authoring({
   useEffect(() => {
     if (!reviewMode || blocked) return;
     const onKey = (e: KeyboardEvent) => {
-      // Don't trigger if typing in an input or textarea
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      // Don't trigger if modifier keys are held, or if typing in an input/textarea/select/contentEditable
+      if (shouldSuppressShortcut(e)) return;
       const currentPending = pending.find((p) => p.index >= (q?.index ?? 0)) ?? pending[0];
       if (!currentPending) return;
 
