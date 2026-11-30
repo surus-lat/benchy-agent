@@ -97,12 +97,37 @@
 .ws-ver.err { color: var(--fail); background: var(--fail-bg); }
 /* Published: its definition is frozen. A draft reverted from a version says so. */
 .ws-ver.pub { color: var(--amber-deep); background: var(--amber-soft); border: 1px solid var(--amber-line); }
+/* Old stages nav - kept for reference but replaced by moments */
 .ws-stages { display: flex; align-items: center; gap: 4px; margin-left: 8px; flex-wrap: wrap; }
 .ws-stages button { display: flex; align-items: center; gap: 7px; border: 0; border-radius: 9px; padding: 6px 11px; font-size: 13.5px; white-space: nowrap; background: transparent; color: var(--ink-soft); }
 .ws-stages button:hover:not(.on) { background: rgba(42, 46, 58, 0.05); }
 .ws-stages button.on { background: var(--ink); color: #fff; }
 .ws-stages .n { font: 400 11.5px var(--mono); color: var(--muted); }
 .ws-stages button.on .n { color: var(--amber); }
+
+/* ---- Moments nav: three groups with stage state ---- */
+.ws-moments { display: flex; gap: 10px; margin-left: 8px; flex-wrap: wrap; align-items: stretch; }
+.ws-moment { display: flex; align-items: center; gap: 9px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper-2); min-width: 0; }
+.ws-moment.on { border-color: var(--amber-line); background: var(--amber-soft); }
+.ws-moment.done { border-color: var(--ok-line); background: var(--ok-bg); }
+.ws-moment-n { font: 700 10.5px var(--mono); color: var(--faint); }
+.ws-moment.on .ws-moment-n { color: var(--amber-ink); }
+.ws-moment.done .ws-moment-n { color: var(--ok); }
+.ws-moment-t { font: 700 12.5px var(--sans); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ws-moment.on .ws-moment-t, .ws-moment.done .ws-moment-t { color: var(--ink); }
+.ws-moment-ck { margin-left: auto; color: var(--ok); font-weight: 800; font-size: 12px; }
+.ws-moment-stages { display: flex; gap: 2px; }
+.ws-stage-btn { display: flex; align-items: center; gap: 5px; border: 0; border-radius: 7px; padding: 4px 8px; font-size: 12px; white-space: nowrap; background: transparent; color: var(--ink-soft); }
+.ws-stage-btn:hover:not(.on) { background: rgba(42, 46, 58, 0.06); }
+.ws-stage-btn.on { background: var(--ink); color: #fff; }
+.ws-stage-btn .n { font: 400 10px var(--mono); color: var(--muted); }
+.ws-stage-btn.on .n { color: var(--amber); }
+.ws-stage-state { font-size: 8px; }
+.ws-stage-btn.done .ws-stage-state { color: var(--ok); }
+.ws-stage-btn.blocked .ws-stage-state { color: var(--faint); }
+.ws-stage-btn.blocked { opacity: 0.5; }
+@media (max-width: 1200px) { .ws-moment-t { display: none; } .ws-moment { padding: 5px 8px; gap: 6px; } }
+@media (max-width: 900px) { .ws-moment-n { display: none; } .ws-moment-ck { display: none; } }
 .ws-toolbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .ws-saved { font: 400 12px var(--mono); color: var(--muted); white-space: nowrap; }
 /* The stage's next step, kept out of the working area; the tooltip explains it. */

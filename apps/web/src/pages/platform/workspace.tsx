@@ -76,6 +76,65 @@ const STAGE_WHY: Record<Stage, string> = {
   publicacion: "Publicás los resultados y el informe con tu nombre.",
 };
 
+/** The three moments of a benchmark: group the six stages visually. */
+const MOMENTS = [
+  { id: "disenar", label: "Diseñar", stages: ["criterios", "fuentes"] as Stage[] },
+  { id: "construir", label: "Construir el examen", stages: ["autoria"] as Stage[] },
+  { id: "probar", label: "Poner a prueba", stages: ["evaluacion", "resultados", "publicacion"] as Stage[] },
+] as const;
+
+/** Stage state: done, in progress, or blocked. Derived from existing data. */
+type StageState = "done" | "current" | "pending" | "blocked";
+
+function computeStageStates(params: {
+  currentStage: Stage;
+  hasDesign: boolean;
+  hasCriteria: boolean;
+  hasSources: boolean;
+  hasQuestions: boolean;
+  allApproved: boolean;
+  hasRuns: boolean;
+  isPublished: boolean;
+}): Record<Stage, StageState> {
+  const { currentStage, hasDesign, hasCriteria, hasSources, hasQuestions, allApproved, hasRuns, isPublished } = params;
+  const result: Record<Stage, StageState> = {
+    criterios: "pending",
+    fuentes: "pending",
+    autoria: "pending",
+    evaluacion: "pending",
+    resultados: "pending",
+    publicacion: "pending",
+  };
+
+  // criterios: done if has design and criteria
+  if (hasDesign && hasCriteria) result.criterios = "done";
+
+  // fuentes: blocked if no criteria, done if has sources
+  if (!hasCriteria) result.fuentes = "blocked";
+  else if (hasSources) result.fuentes = "done";
+
+  // autoria: blocked if no sources, done if all approved
+  if (!hasSources) result.autoria = "blocked";
+  else if (allApproved && hasQuestions) result.autoria = "done";
+
+  // evaluacion: blocked if no questions, done if has runs
+  if (!hasQuestions) result.evaluacion = "blocked";
+  else if (hasRuns) result.evaluacion = "done";
+
+  // resultados: blocked if no runs, done if has runs
+  if (!hasRuns) result.resultados = "blocked";
+  else result.resultados = "done";
+
+  // publicacion: blocked if no runs, done if published
+  if (!hasRuns) result.publicacion = "blocked";
+  else if (isPublished) result.publicacion = "done";
+
+  // The current stage overrides
+  result[currentStage] = "current";
+
+  return result;
+}
+
 const BRACKET: Record<QStatus, [string, string]> = {
   done: ["[✓]", "ok"],
   progress: ["[·]", "amber"],
@@ -415,14 +474,20 @@ export default function Workspace({ slug, stage: stageParam }: { slug: string; s
                 BORRADOR DE v{bench.publication.basedOn ?? bench.publication.version}
               </span>
             ) : null}
-            <nav aria-label="Etapas" className="ws-stages">
-              {STAGES.map(([k, num, label]) => (
-                <button key={k} ref={tourAnchorRef(`tour-ws-tab-${k}`)} className={stage === k ? "on" : ""} onClick={() => go(k)}>
-                  <span className="n">{num}</span>
-                  {label}
-                </button>
-              ))}
-            </nav>
+            <StagesNav
+              currentStage={stage}
+              stageStates={computeStageStates({
+                currentStage: stage,
+                hasDesign: !!(exam.design.purpose.trim() || exam.design.construct.trim()),
+                hasCriteria: (exam.criteria?.length ?? 0) > 0,
+                hasSources: papers.length > 0,
+                hasQuestions: qs.length > 0,
+                allApproved: qs.length > 0 && qs.every((q) => q.status === "done"),
+                hasRuns: bench.runs.length > 0,
+                isPublished: bench.publication?.state === "published",
+              })}
+              go={go}
+            />
             <div className="ws-toolbar-right">
               {/* The status bar's readout, moved up: the stage keeps the room. */}
               <span className="ws-live" title={liveTip}>
@@ -693,6 +758,56 @@ function ValidationBadge({ bench }: { bench: BenchSummary }) {
     <span className="ws-ver err" title={v.error.message}>
       ✕ {v.error.code}
     </span>
+  );
+}
+
+/** Navigation grouped in three moments, with stage state indicators. */
+function StagesNav({
+  currentStage,
+  stageStates,
+  go,
+}: {
+  currentStage: Stage;
+  stageStates: Record<Stage, StageState>;
+  go: (s: Stage) => void;
+}) {
+  return (
+    <nav aria-label="Etapas" className="ws-moments">
+      {MOMENTS.map((moment, mi) => {
+        const momentActive = moment.stages.includes(currentStage);
+        const momentDone = moment.stages.every((s) => stageStates[s] === "done");
+        return (
+          <div key={moment.id} className={`ws-moment${momentActive ? " on" : ""}${momentDone ? " done" : ""}`}>
+            <span className="ws-moment-n">{String(mi + 1).padStart(2, "0")}</span>
+            <span className="ws-moment-t">{moment.label}</span>
+            {momentDone && <span className="ws-moment-ck">✓</span>}
+            <div className="ws-moment-stages">
+              {moment.stages.map((stageKey) => {
+                const st = STAGES.find(([k]) => k === stageKey);
+                if (!st) return null;
+                const [k, num, label] = st;
+                const state = stageStates[k];
+                return (
+                  <button
+                    key={k}
+                    ref={tourAnchorRef(`tour-ws-tab-${k}`)}
+                    className={`ws-stage-btn${currentStage === k ? " on" : ""} ${state}`}
+                    onClick={() => go(k)}
+                    title={state === "blocked" ? "Completá los pasos anteriores primero" : undefined}
+                  >
+                    <span className="ws-stage-state">
+                      {state === "done" ? "✓" : state === "blocked" ? "○" : "●"}
+                    </span>
+                    <span className="n">{num}</span>
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+    </nav>
   );
 }
 
