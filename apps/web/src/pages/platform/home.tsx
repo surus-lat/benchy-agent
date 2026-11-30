@@ -31,11 +31,33 @@ export function orgStats(benches: BenchSummary[]) {
   return { benches: benches.length, items, evaluated, best: scores.length ? Math.max(...scores) : null };
 }
 
+/** What step comes next for a benchmark, based on its state. */
+function nextStep(b: BenchSummary): { label: string; stage: string; detail: string } | null {
+  const st = statusOf(b.validation);
+  if (st === "error" || st === "draft") {
+    // The benchmark doesn't compile: fix the YAML
+    return { label: "Corregir errores", stage: "criterios", detail: "El benchmark no compila" };
+  }
+  if (!b.items || b.items === 0) {
+    return { label: "Escribir preguntas", stage: "autoria", detail: "Todavía no hay preguntas" };
+  }
+  if (b.runs.length === 0) {
+    return { label: "Correr evaluación", stage: "evaluacion", detail: "Todavía sin corridas" };
+  }
+  // Has runs but no publication
+  if (!b.publication) {
+    return { label: "Publicar", stage: "publicacion", detail: "Resultados listos para publicar" };
+  }
+  return null;
+}
+
 export default function Home() {
   const { me, benches, files, loadError, refresh } = usePlatform();
   const [, navigate] = useLocation();
   const loading = files === null;
   const empty = !loading && benches.length === 0;
+  // The last-modified benchmark that isn't complete, for "Seguí donde dejaste"
+  const lastTouched = benches.find((b) => nextStep(b));
   // Slug asked to be deleted: the row becomes the confirmation. "busy" while
   // the Worker and the agent remove it.
   const [removing, setRemoving] = useState<string | null>(null);
@@ -62,23 +84,51 @@ export default function Home() {
     }
   }
 
+  const lastStep = lastTouched && nextStep(lastTouched);
+
   return (
     <section className="bp-page">
-      <div style={{ display: "flex", flexWrap: "wrap", alignItems: "flex-end", justifyContent: "space-between", gap: 16 }}>
-        <div>
-          <h1 className="bp-h1">{me?.org?.name ?? "Tu organización"}</h1>
-          <p style={{ margin: "6px 0 0", fontSize: 14 }} className="body">
-            {loading
-              ? "Cargando…"
-              : empty
-                ? "Tu organización todavía no tiene benchmarks."
-                : `${benches.length} ${benches.length === 1 ? "benchmark" : "benchmarks"} en tu organización`}
-          </p>
+      {/* Motivation block */}
+      <div className="bp-motivation">
+        <span className="eyebrow">{me?.org?.name ?? "Tu organización"}</span>
+        <h1>
+          Los modelos que usás en tu región<br />nunca fueron medidos contra lo que vos sabés.
+        </h1>
+        <p className="body">
+          Tu examen es la contra-experticia: preguntas escritas y aprobadas por investigadores, con nombre y apellido,
+          que se pueden volver a correr sobre cualquier modelo.
+        </p>
+        <div className="bp-motivation-badges">
+          <span className="badge warn">Un hallazgo citable con tu nombre</span>
+          <span className="badge warn">Una versión congelada y reproducible</span>
+          <span className="badge warn">Un tablero público por modelo</span>
         </div>
-        <button className="btn" onClick={() => navigate("/app/nuevo")}>
-          + Nuevo benchmark
-        </button>
+        <p className="bp-motivation-hint">
+          De la primera pregunta a la primera corrida: unos 20 minutos de trabajo tuyo.
+        </p>
+        {empty && (
+          <button className="btn" style={{ marginTop: 16 }} onClick={() => navigate("/app/nuevo")}>
+            Empezar un benchmark →
+          </button>
+        )}
       </div>
+
+      {/* Resume card: last touched benchmark that still has work to do */}
+      {lastTouched && lastStep && (
+        <div className="bp-resume card">
+          <div className="bp-resume-content">
+            <span className="eyebrow muted">Seguí donde dejaste</span>
+            <span className="title">{lastTouched.doc?.title ?? lastTouched.slug}</span>
+            <span className="detail">{lastStep.detail}</span>
+          </div>
+          <button
+            className="btn"
+            onClick={() => navigate(`/app/b/${encodeURIComponent(lastTouched.slug)}/${lastStep.stage}`)}
+          >
+            {lastStep.label} →
+          </button>
+        </div>
+      )}
 
       {loadError && <p className="bp-error" style={{ marginTop: 16 }}>No pudimos cargar los benchmarks de tu organización. {loadError}</p>}
 
@@ -225,21 +275,7 @@ export default function Home() {
         {me?.org && <BrandingCard />}
       </div>
 
-      {empty && (
-        <div className="bp-empty">
-          <span role="img" aria-label="benchy agent">
-            <Pip variant="idle" />
-          </span>
-          <h2 style={{ margin: "20px 0 0", fontSize: 22, fontWeight: 500, letterSpacing: "-.015em" }}>Todavía no hay benchmarks</h2>
-          <p style={{ margin: "8px 0 0", maxWidth: "30rem", fontSize: 15, lineHeight: 1.6 }} className="body">
-            Un benchmark es un examen de tu campo para los modelos: preguntas con su respuesta experta y sus criterios de evaluación. Escribilas vos o partí de
-            tus papers.
-          </p>
-          <button className="btn" style={{ marginTop: 20 }} onClick={() => navigate("/app/nuevo")}>
-            Crear un benchmark
-          </button>
-        </div>
-      )}
+      {/* Empty state is now handled by the motivation block above */}
     </section>
   );
 }
