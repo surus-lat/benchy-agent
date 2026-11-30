@@ -1,7 +1,7 @@
 import { readFileSync } from "fs";
 import { resolve } from "path";
 import { expect, it } from "vitest";
-import { benchmarkYaml, slugify, togglePaper, uniqueSlug, type PickedPaper } from "./new-bench-model";
+import { benchmarkYaml, slugify, suggestNameFromPurpose, togglePaper, uniqueSlug, type PickedPaper } from "./new-bench-model";
 import { isOpenQuestionExam, isMultipleChoiceExam, parseBenchDoc, readCriteria, readMetric, readRoute } from "./exam-model";
 import { readBenchYaml } from "./data";
 
@@ -60,4 +60,21 @@ it("the picked bibliography keeps each paper once and toggles it in and out", ()
   // Picking the same paper again takes it out: it is never twice in the list.
   expect(togglePaper([a, b], a).map((p) => p.id)).toEqual([2]);
   expect(togglePaper([a], a)).toEqual([]);
+});
+
+it("suggests a benchmark name from the research question", () => {
+  // Strips question marks and common question starters
+  expect(suggestNameFromPurpose("¿Qué saben los modelos sobre la morfosintaxis del aonekko 'a'elén?")).toBe(
+    "La morfosintaxis del aonekko 'a'elén",
+  );
+  expect(suggestNameFromPurpose("¿Pueden los modelos razonar sobre simulación de incendios en HPC?")).toBe(
+    "Razonar sobre simulación de incendios en HPC",
+  );
+  // Capitalizes the first letter
+  expect(suggestNameFromPurpose("los modelos conocen las lenguas indígenas de Argentina")).toBe(
+    "Las lenguas indígenas de Argentina",
+  );
+  // Returns empty string for empty input
+  expect(suggestNameFromPurpose("")).toBe("");
+  expect(suggestNameFromPurpose("   ")).toBe("");
 });

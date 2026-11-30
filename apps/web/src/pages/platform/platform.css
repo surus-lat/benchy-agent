@@ -223,6 +223,9 @@ button.bp-row:hover { background: var(--paper); }
 .bp-field select { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; font: 15px var(--sans); color: var(--ink); background: #fff; min-width: 0; }
 .bp-field .hint { font-size: 12.5px; color: var(--muted); }
 .bp-field .hint code { font: 12.5px var(--mono); color: var(--ink-soft); }
+.bp-textarea { width: 100%; border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font: 15px/1.5 var(--sans); color: var(--ink); background: #fff; resize: vertical; min-height: 80px; }
+.bp-textarea:focus { border-color: var(--ink-soft); outline: none; }
+.bp-textarea::placeholder { color: var(--muted); }
 
 /* Nuevo benchmark */
 .bp-newbench { max-width: 640px; display: flex; flex-direction: column; gap: 14px; }
@@ -237,6 +240,7 @@ button.bp-row:hover { background: var(--paper); }
 .bp-newbench-form .bp-start-paper { margin-top: 0; max-width: none; }
 .bp-newbench-error { margin: 0; font-size: 13.5px; color: var(--fail); }
 .bp-newbench-foot { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.bp-newbench-hint { margin: 0; font-size: 12.5px; color: var(--muted); }
 @media (max-width: 560px) { .bp-newbench-row { grid-template-columns: 1fr; } }
 .bp-method { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 22px; border-bottom: 1px solid var(--line-soft); }
 .bp-method:last-child { border-bottom: 0; }

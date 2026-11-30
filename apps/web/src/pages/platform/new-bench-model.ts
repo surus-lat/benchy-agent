@@ -51,6 +51,35 @@ export function togglePaper(list: PickedPaper[], paper: PickedPaper): PickedPape
   return list.some((p) => p.id === paper.id) ? list.filter((p) => p.id !== paper.id) : [...list, paper];
 }
 
+/**
+ * Suggests a benchmark name from the user's research question (purpose).
+ * Strips question marks and common question starters, then returns the core topic.
+ */
+export function suggestNameFromPurpose(purpose: string): string {
+  if (!purpose.trim()) return "";
+  // Remove question marks and leading "¿" or "?"
+  let text = purpose.replace(/^[¿?]+|[?¿]+$/g, "").trim();
+  // Remove common question starters in Spanish
+  const starters = [
+    /^qué saben los modelos (sobre|de|acerca de)\s*/i,
+    /^qué (saben|conocen|entienden) (sobre|de|acerca de)\s*/i,
+    /^cómo (manejan|tratan|abordan) (los modelos )?\s*/i,
+    /^pueden los modelos\s*/i,
+    /^los modelos (saben|conocen|pueden)\s*/i,
+  ];
+  for (const starter of starters) {
+    text = text.replace(starter, "");
+  }
+  // Capitalize first letter
+  text = text.charAt(0).toUpperCase() + text.slice(1);
+  // Truncate to reasonable length
+  if (text.length > 80) {
+    const cut = text.lastIndexOf(" ", 77);
+    text = text.slice(0, cut > 40 ? cut : 77) + "…";
+  }
+  return text;
+}
+
 /** A folder name from the benchmark's name: lowercase ASCII words joined by hyphens. */
 export function slugify(name: string): string {
   const words = name

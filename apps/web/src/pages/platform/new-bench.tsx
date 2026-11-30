@@ -1,10 +1,10 @@
 import { useMemo, useState, type FormEvent } from "react";
 import { useLocation } from "wouter";
 import { api, ApiError, errorText, spellcheckFor } from "./data";
-import { serializeMeta } from "./exam-model";
+import { serializeDesign, serializeMeta, EMPTY_DESIGN } from "./exam-model";
 import { usePlatform } from "./store";
 import { sources } from "./library-data";
-import { benchmarkYaml, DOMAINS, LANGUAGES, slugify, uniqueSlug } from "./new-bench-model";
+import { benchmarkYaml, DOMAINS, LANGUAGES, slugify, uniqueSlug, suggestNameFromPurpose } from "./new-bench-model";
 import { tourAnchorRef } from "./tour";
 
 // /app/nuevo — a new benchmark, name-first: the form is the whole wizard.
@@ -18,11 +18,17 @@ import { tourAnchorRef } from "./tour";
 export function NewBench() {
   const { files, benches, refresh } = usePlatform();
   const [, navigate] = useLocation();
+  const [purpose, setPurpose] = useState("");
   const [name, setName] = useState("");
+  const [nameEdited, setNameEdited] = useState(false);
   const [domain, setDomain] = useState("general");
   const [language, setLanguage] = useState("es");
   const [state, setState] = useState<"idle" | "creating">("idle");
   const [error, setError] = useState<string | null>(null);
+
+  // Auto-suggest name from purpose if the user hasn't manually edited it
+  const suggestedName = suggestNameFromPurpose(purpose);
+  const displayName = nameEdited ? name : suggestedName;
 
   // Started from a paper in the library (/app/nuevo?paper=<id>): the wizard
   // still asks only for the benchmark — the paper is added as its first
@@ -37,15 +43,15 @@ export function NewBench() {
     () => new Set([...(files ?? []).map((f) => f.path.split("/")[0]), ...benches.map((b) => b.slug)]),
     [files, benches],
   );
-  const slug = uniqueSlug(slugify(name), taken);
+  const slug = uniqueSlug(slugify(displayName), taken);
 
   const create = async (e: FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || state !== "idle") return;
+    if (!displayName.trim() || state !== "idle") return;
     setState("creating");
     setError(null);
     try {
-      const yaml = benchmarkYaml(name, domain, language);
+      const yaml = benchmarkYaml(displayName, domain, language);
       const used = new Set(taken);
       let folder = slug;
       // baseModified 0: written only if no such file exists, so another
@@ -57,10 +63,16 @@ export function NewBench() {
         } catch (err) {
           if (!(err instanceof ApiError && err.code === "CONFLICT") || attempt >= 4) throw err;
           used.add(folder);
-          folder = uniqueSlug(slugify(name), used);
+          folder = uniqueSlug(slugify(displayName), used);
         }
       }
-      await Promise.all([api.write(`${folder}/exam.jsonl`, "", 0), api.write(`${folder}/questions.json`, serializeMeta([]), 0)]);
+      // Create the exam files and design.json with the purpose (the user's question)
+      const design = { ...EMPTY_DESIGN, purpose: purpose.trim() };
+      await Promise.all([
+        api.write(`${folder}/exam.jsonl`, "", 0),
+        api.write(`${folder}/questions.json`, serializeMeta([]), 0),
+        api.write(`${folder}/design.json`, serializeDesign(design), 0),
+      ]);
       void api.logActivity(folder, "create", "creó el benchmark");
       // The paper this was started from becomes the first source; if it
       // cannot be added now, it can be added from 02 · Fuentes.
@@ -77,28 +89,47 @@ export function NewBench() {
     <section className="bp-page bp-newbench">
       <h1 className="bp-h1">Nuevo benchmark</h1>
       <p className="body">
-        Le ponés un nombre y se crea: lo primero es 01 · Criterios, donde definís con el agente qué querés averiguar y cómo se va a medir cada
-        respuesta. Después elegís las fuentes en 02 · Fuentes y el agente escribe las preguntas en 03 · Preguntas.
-{" El examen arranca con tres criterios de evaluación que podés cambiar, y el tipo se define pregunta por pregunta: abierta (la juzga el juez con esos criterios) o de opción múltiple (se corrige por coincidencia exacta) — las dos conviven en el mismo benchmark."}
+        Empezá por lo que querés averiguar: esa pregunta guía todo lo que sigue. El nombre se propone a partir de ella, pero lo podés editar.
       </p>
 
       <form className="card-plain bp-newbench-form" onSubmit={(e) => void create(e)}>
-        <span className="eyebrow">El benchmark</span>
+        <span className="eyebrow">Nuevo benchmark</span>
 
         <label className="bp-field">
-          Nombre
-          <input
+          ¿Qué querés averiguar sobre los modelos en tu campo?
+          <textarea
             autoFocus
             lang="es"
             spellCheck={spellcheckFor("es")}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
+            value={purpose}
+            onChange={(e) => setPurpose(e.target.value)}
+            placeholder="Ej.: ¿Qué saben los modelos sobre la morfosintaxis del aonekko 'a'elén?"
+            rows={3}
+            maxLength={500}
+            disabled={state !== "idle"}
+            className="bp-textarea"
+          />
+          <span className="hint">
+            Esta pregunta guía todo lo que sigue: las fuentes, los criterios, las preguntas y el informe final.
+          </span>
+        </label>
+
+        <label className="bp-field">
+          Nombre del benchmark
+          <input
+            lang="es"
+            spellCheck={spellcheckFor("es")}
+            value={displayName}
+            onChange={(e) => {
+              setName(e.target.value);
+              setNameEdited(true);
+            }}
             placeholder="Ej.: Morfología verbal del mapudungun"
             maxLength={120}
             disabled={state !== "idle"}
           />
           <span className="hint">
-            Carpeta en el workspace: <code>{name.trim() ? slug : "—"}</code>
+            {!nameEdited && purpose.trim() ? "Se propone a partir de tu pregunta. Podés editarlo." : "El nombre que vas a ver en la lista de benchmarks."}
           </span>
         </label>
         <div className="bp-newbench-row">
@@ -131,13 +162,16 @@ export function NewBench() {
         )}
 
         <div className="bp-newbench-foot">
-          <button type="submit" className="btn" ref={tourAnchorRef("tour-nuevo-create")} disabled={!name.trim() || state !== "idle"}>
-            {state === "creating" ? "Creando…" : "Crear y abrir"}
+          <button type="submit" className="btn" ref={tourAnchorRef("tour-nuevo-create")} disabled={!displayName.trim() || state !== "idle"}>
+            {state === "creating" ? "Creando…" : "Crear y empezar a diseñar →"}
           </button>
           <button type="button" className="btn-ghost" onClick={() => navigate("/app")} disabled={state !== "idle"}>
             Cancelar
           </button>
         </div>
+        <p className="bp-newbench-hint">
+          Tu asistente propone criterios y preguntas. Cada una se aprueba con tu nombre.
+        </p>
       </form>
     </section>
   );
