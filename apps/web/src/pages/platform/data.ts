@@ -339,7 +339,7 @@ export const api = {
     }
     return (await res.json()) as { ok: true } | { ok: false; error: EngineError };
   },
-  /** The grader scores every question on the four fixed quality criteria; writes quality.json. */
+  /** The grader scores every question on the fixed quality criteria; writes quality.json. */
   quality: async (path: string) => {
     let res: Response;
     try {

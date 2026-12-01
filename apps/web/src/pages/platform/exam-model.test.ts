@@ -280,14 +280,43 @@ describe("benchmark design (design.json)", () => {
 
   it("reads the fields and ignores anything else", () => {
     const d = parseDesign(
-      JSON.stringify({ purpose: "qué", construct: "puede", failureModes: "errores", notes: "límites", keywords: ["reciprocidad ritual"], updatedAt: "ayer" }),
+      JSON.stringify({
+        purpose: "qué",
+        construct: "puede",
+        failureModes: "errores",
+        notes: "límites",
+        claim: "conclusión",
+        evidence: "rasgo",
+        shortcuts: "atajos",
+        contrast: "par",
+        coverage: "huecos",
+        decision: "regla",
+        keywords: ["reciprocidad ritual"],
+        updatedAt: "ayer",
+      }),
     );
-    expect(d).toEqual({ purpose: "qué", construct: "puede", failureModes: "errores", notes: "límites", keywords: ["reciprocidad ritual"] });
+    expect(d).toEqual({
+      purpose: "qué",
+      construct: "puede",
+      failureModes: "errores",
+      notes: "límites",
+      claim: "conclusión",
+      evidence: "rasgo",
+      shortcuts: "atajos",
+      contrast: "par",
+      coverage: "huecos",
+      decision: "regla",
+      keywords: ["reciprocidad ritual"],
+    });
     expect(hasDesign(d)).toBe(true);
     expect(hasDesign({ ...EMPTY_DESIGN, notes: "  " })).toBe(false);
     // Searches alone are not a design: the researcher still has to say what the
     // benchmark is about.
     expect(hasDesign({ ...EMPTY_DESIGN, keywords: ["ritual"] })).toBe(false);
+    // Neither is a design nothing was said in — the six item-design fields count.
+    expect(hasDesign({ ...EMPTY_DESIGN, contrast: "cambia el dato, cambia la respuesta" })).toBe(true);
+    expect(parseDesign('{"claim": 12, "coverage": ["a"], "decision": null}').claim).toBe("");
+    expect(parseDesign('{"claim": 12, "coverage": ["a"], "decision": null}').coverage).toBe("");
   });
 
   it("reads keywords as the list of searches it means, however they arrive", () => {
@@ -314,7 +343,19 @@ describe("benchmark design (design.json)", () => {
   });
 
   it("round-trips through serializeDesign with an updatedAt stamp", () => {
-    const d = { purpose: "qué", construct: "puede", failureModes: "errores", notes: "límites", keywords: ["reciprocidad ritual", "domesticidad andina"] };
+    const d = {
+      purpose: "qué",
+      construct: "puede",
+      failureModes: "errores",
+      notes: "límites",
+      claim: "conclusión",
+      evidence: "rasgo",
+      shortcuts: "atajos",
+      contrast: "par",
+      coverage: "huecos",
+      decision: "regla",
+      keywords: ["reciprocidad ritual", "domesticidad andina"],
+    };
     const text = serializeDesign(d);
     expect(parseDesign(text)).toEqual(d);
     expect(JSON.parse(text).updatedAt).toEqual(expect.any(String));

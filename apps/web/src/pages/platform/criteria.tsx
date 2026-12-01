@@ -76,6 +76,62 @@ const NOTES: DesignFieldSpec = {
   help: "Decirlo ahora evita leer el resultado como si midiera más de lo que mide.",
 };
 
+// El diseño de los ítems: la conclusión a la que apuntan las preguntas, antes
+// de que exista una. Son campos opcionales, pero los que escriben preguntas
+// trabajan contra ellos: sin claim no hay conclusión que sostener, sin
+// contraste un acierto puede ser suerte, y sin regla de decisión cualquier
+// número se lee a favor.
+const CLAIM: DesignFieldSpec = {
+  key: "claim",
+  title: "Qué diría un puntaje alto",
+  question: "¿Qué conclusión permite sacar —y cuál no—?",
+  placeholder: "Ej.: que los modelos cambian de respuesta cuando cambia la evidencia suministrada; no dice nada sobre su razonamiento interno.",
+  help: "La frase con la que alguien citaría este benchmark. Si no se puede escribir, las preguntas no tienen a qué responder.",
+};
+
+const EVIDENCE: DesignFieldSpec = {
+  key: "evidence",
+  title: "Qué respalda esa conclusión",
+  question: "¿Qué rasgo observable de una respuesta la sostiene?",
+  placeholder: "Ej.: cita el dato decisivo y lo usa para justificar el cambio de respuesta, sin inventar fuentes.",
+  help: "Lo que el juez va a poder ver en la respuesta: de acá salen los criterios de la rúbrica.",
+};
+
+const SHORTCUTS: DesignFieldSpec = {
+  key: "shortcuts",
+  title: "Cómo se puede sumar puntaje sin la capacidad",
+  question: "¿Qué atajos podrían ganar crédito igual que el dominio?",
+  placeholder: "Ej.: responder de memoria, adivinar, caer por una pista del enunciado, sonar convincente al juez.",
+  help: "Cada atajo necesita una forma de descartarlo; el que no se puede descartar deja la conclusión abierta.",
+};
+
+const CONTRAST: DesignFieldSpec = {
+  key: "contrast",
+  title: "El contraste que descarta el atajo",
+  question: "¿Qué par de casos separa el dominio del atajo?",
+  placeholder: "Ej.: cambiá un dato decisivo y la respuesta tiene que cambiar; cambiá una palabra de más y tiene que quedarse igual.",
+  help: "Preguntas pareadas donde la respuesta sigue al dato y no a la redacción: eso convierte un acierto en evidencia.",
+};
+
+const COVERAGE: DesignFieldSpec = {
+  key: "coverage",
+  title: "Qué tiene que cubrir el examen",
+  question: "¿Qué tipos de pregunta, dificultad y casos borde hacen falta?",
+  placeholder: "Ej.: casos centrales y limítrofes, tres dificultades, ninguna pregunta repetida de identificación.",
+  help: "La lista de huecos que las preguntas tienen que llenar: lo que no está acá no se puede reclamar después.",
+};
+
+const DECISION: DesignFieldSpec = {
+  key: "decision",
+  title: "Qué resultado cambiaría la conclusión",
+  question: "¿Qué puntaje la sostiene, cuál la descarta y cuál deja todo abierto?",
+  placeholder: "Ej.: si ninguna pregunta distingue el dominio del azar, no podemos decidir.",
+  help: "Se escribe antes de ver los resultados: es lo que evita leer cualquier número a favor.",
+};
+
+/** The six item-design fields, in the order a design is worked through. */
+const ITEM_FIELDS = [CLAIM, EVIDENCE, SHORTCUTS, CONTRAST, COVERAGE, DECISION];
+
 /** Whether the rubric is still the generic one every new benchmark starts with. */
 function isStarterRubric(criteria: Criterion[]): boolean {
   return (
@@ -232,11 +288,21 @@ export function CriteriaStage({
   /** Whether the rubric is still the generic set every new benchmark starts with. */
   const starter = criteria.length === 0 || isStarterRubric(criteria);
 
+  // The item design, when it exists: the claim to sustain and the shortcuts the
+  // criteria have to rule out, so the agent writes criteria against them instead
+  // of restating the topic.
+  const claim = design.claim.trim();
+  const shortcuts = design.shortcuts.trim();
+  const contrast = design.contrast.trim();
+  const itemDesign = [claim && `qué diría un puntaje alto → ${claim}`, shortcuts && `atajos a descartar → ${shortcuts}`, contrast && `contraste diagnóstico → ${contrast}`]
+    .filter(Boolean)
+    .join(" · ");
+
   /** Ask the agent for criteria with the design and the current rubric in hand. */
   const rubricPrompt = (replace: boolean) =>
     [
       `En el benchmark ${bench}, trabajá sobre su rúbrica (los criteria de benchmark.yaml).`,
-      `Diseño (design.json): qué queremos averiguar → ${purpose || "sin definir"} · qué debería poder hacer un modelo que domina el tema → ${construct || "sin definir"} · errores o sesgos que queremos exponer → ${failureModes || "sin declarar"} · qué no mide el puntaje → ${limits || "sin declarar"}.`,
+      `Diseño (design.json): qué queremos averiguar → ${purpose || "sin definir"} · qué debería poder hacer un modelo que domina el tema → ${construct || "sin definir"} · errores o sesgos que queremos exponer → ${failureModes || "sin declarar"} · qué no mide el puntaje → ${limits || "sin declarar"}${itemDesign ? ` · ${itemDesign}` : ""}.`,
       `Criterios actuales: ${criteriaList || "ninguno"}.`,
       replace
         ? "Son un punto de partida genérico: escribí de cero entre 3 y 5 criterios verificables que se desprendan del diseño y reemplazalos."
@@ -244,6 +310,10 @@ export function CriteriaStage({
           ? "No hay criterios: escribí de cero entre 3 y 5 criterios verificables que se desprendan del diseño."
           : "Sumá los que faltan para cubrir el diseño —cada error o sesgo declarado necesita al menos un criterio que lo capture— y reescribí los que no se puedan comprobar leyendo la respuesta experta de una pregunta. No repitas una idea que otro criterio ya cubre.",
       "Cada criterio: una oración que el juez pueda verificar, weight de 1 a 5 repartido según lo que importa más (lo que pesa es la proporción: nunca todos en 5) y levels 0/1. Explicame en una frase qué agrega cada uno.",
+      // What each criterion has to pin down, so a grader and a reader agree on
+      // what earns credit before any answer exists.
+      "Y en cada uno dejá claro: qué conclusión exige (con qué error la descalificás), qué afirmaciones tienen que estar respaldadas y por qué fuente, qué puntos no puede omitir una respuesta completa, y qué hace la respuesta cuando la pregunta no da para responderla —responder, aclarar un supuesto, condicionar o abstenerse—. Que dos criterios no castiguen el mismo error dos veces.",
+      "Si el diseño nombra atajos, ningún criterio debería poder cumplirse adivinando ni repitiendo de memoria: si se puede, reescribilo hasta que haga falta la capacidad.",
       // The same thinking, one file over: the searches the researcher will type
       // in the library, so the papers come from the design and not from a guess.
       'Y escribí en design.json el campo "keywords" con entre 5 y 8 cadenas cortas de búsqueda (1 a 4 palabras, en el idioma en que se publican los papers del campo): son las búsquedas con las que se van a elegir las fuentes en 02 · Fuentes. No son criterios ni palabras del título.',
@@ -328,13 +398,20 @@ export function CriteriaStage({
           label: "¿Qué debería poder hacer un modelo que domina el tema?",
           message: `En el benchmark ${bench}, a partir de lo que ya escribí en design.json, proponeme dos o tres cosas que debería poder hacer un modelo que domina el tema y completá construct en design.json.`,
         }
-      : null;
+      : !claim
+        ? {
+            label: "¿Qué diría un puntaje alto?",
+            message: `En el benchmark ${bench}, completá en design.json el diseño de los ítems a partir de purpose y construct: claim (qué concluiría un puntaje alto y qué no), evidence (qué rasgo observable de una respuesta lo respalda), shortcuts (qué atajos sumarían puntaje sin la capacidad: responder de memoria, adivinar, pistas del enunciado, preferencia del juez), contrast (el par de casos que distingue el dominio del atajo), coverage (qué tipos de pregunta, dificultad y casos borde tienen que estar) y decision (qué resultado sostendría la conclusión, cuál la descartaría y cuál dejaría todo abierto). Escribí lo que se deriva de lo que ya está en el diseño y preguntame lo que haga falta.`,
+          }
+        : null;
 
   // The optional fields stay folded, even when the agent filled them: this step
   // is one decision at a time. What they say is one click away, and the toggle
   // says whether something is already written there.
   const extrasFilled = !!(design.failureModes.trim() || design.notes.trim());
   const [extrasOpen, setExtrasOpen] = useState(false);
+  const itemsFilled = ITEM_FIELDS.some((f) => design[f.key].toString().trim() !== "");
+  const [itemsOpen, setItemsOpen] = useState(false);
 
   const generationFailed = autoTried && !generating && (criteria.length === 0 || isStarterRubric(criteria));
   // A rubric the agent wrote is the agent's until the researcher owns it: the
@@ -400,6 +477,32 @@ export function CriteriaStage({
                   <div className="ws-crit-design extras">
                     <DesignField spec={FAILURE_MODES} value={design.failureModes} onChange={(v) => write({ ...design, failureModes: v })} disabled={frozen} />
                     <DesignField spec={NOTES} value={design.notes} onChange={(v) => write({ ...design, notes: v })} disabled={frozen} />
+                  </div>
+                )}
+
+                {/* The item design: what the questions will be written against.
+                    Also folded — it is a second decision, and a benchmark whose
+                    rubric is already settled may never need it. */}
+                <button className="ws-crit-more" aria-expanded={itemsOpen} onClick={() => setItemsOpen((o) => !o)}>
+                  <span className="chev">{itemsOpen ? "▾" : "▸"}</span>
+                  <span>{itemsOpen ? "Ocultar" : "Cómo se pone a prueba"}</span>
+                  <span className="hint">
+                    {itemsFilled
+                      ? "la conclusión, la evidencia, los atajos, la cobertura y la regla de decisión · ya hay algo escrito"
+                      : "la conclusión, la evidencia, los atajos, la cobertura y la regla de decisión · opcional"}
+                  </span>
+                </button>
+                {itemsOpen && (
+                  <div className="ws-crit-design extras">
+                    {ITEM_FIELDS.map((spec) => (
+                      <DesignField
+                        key={spec.key}
+                        spec={spec}
+                        value={String(design[spec.key])}
+                        onChange={(v) => write({ ...design, [spec.key]: v })}
+                        disabled={frozen}
+                      />
+                    ))}
                   </div>
                 )}
 

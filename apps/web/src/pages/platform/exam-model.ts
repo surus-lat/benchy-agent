@@ -60,8 +60,8 @@ export type Review = {
   rows: ReviewRow[];
 };
 
-// Quality of the question itself (not the expert answer): the four criteria
-// are fixed for every benchmark (apps/agent/mcp/benchy_quality.py).
+// Quality of the question itself (not the expert answer): the fixed criteria
+// (apps/agent/mcp/benchy_quality.py), the same for every benchmark.
 export type QualityRow = {
   index: number;
   input: Record<string, unknown>;
@@ -70,13 +70,14 @@ export type QualityRow = {
   missed?: string[];
   error?: { code: string; message: string };
 };
-/** The four fixed criteria (apps/agent/mcp/benchy_quality.py), in order. */
-export const QUALITY_CRITERIA = ["claridad", "relevancia", "respaldo", "calibre"];
+/** The fixed criteria (apps/agent/mcp/benchy_quality.py), in order. */
+export const QUALITY_CRITERIA = ["claridad", "relevancia", "respaldo", "calibre", "discriminacion"];
 
 export type Quality = {
   created: number;
   grader: { model?: string };
-  /** Always the same four: claridad, relevancia, respaldo, calibre. */
+  /** The criteria the grader applied: the same set for every benchmark of a
+   *  version (an older quality.json carries the four it was scored with). */
   criteria: string[];
   rows: QualityRow[];
 };
@@ -88,23 +89,54 @@ export type Criterion = { key: string; weight: number; description: string; leve
  * out, what a model that masters the subject should do, the errors the exam
  * should expose, and what the score leaves out. It lives in `design.json` so
  * the researcher and the agent work on the same explicit text.
+ *
+ * The first four fields are the learning goal; the next six are the item design
+ * criteria that come out of it — what a high score would let a reader conclude,
+ * the evidence that supports it, the shortcuts it must rule out, the contrast
+ * that rules them out, the coverage the items need, and the rule that decides
+ * the conclusion before any result exists. Questions are written against these.
  */
 export type Design = {
   /** The question the benchmark answers: what we want to find out. */
   purpose: string;
   /** What a model that masters the subject should be able to do. */
   construct: string;
-  /** The errors or blind spots the exam should expose. */
+  /** The errors or blind spots the exam should expose (the negative evidence). */
   failureModes: string;
   /** What the score captures and what it hides. */
   notes: string;
+  /** What a high score would let a reader conclude — and what it would not. */
+  claim: string;
+  /** The observable feature of an answer that would support that claim. */
+  evidence: string;
+  /** What could earn credit without the capability: memorising, guessing,
+   *  prompt cues, a grader's preference. */
+  shortcuts: string;
+  /** The pair of cases that separates the capability from those shortcuts. */
+  contrast: string;
+  /** Task types, difficulty levels and edge cases the items have to represent. */
+  coverage: string;
+  /** What result would change the conclusion, and what would leave it undecided. */
+  decision: string;
   /** Short library searches that come out of the design. The app starts 02 ·
    *  Fuentes with them, so the papers are looked up for what is being measured
    *  instead of for the benchmark's title. */
   keywords: string[];
 };
 
-export const EMPTY_DESIGN: Design = { purpose: "", construct: "", failureModes: "", notes: "", keywords: [] };
+export const EMPTY_DESIGN: Design = {
+  purpose: "",
+  construct: "",
+  failureModes: "",
+  notes: "",
+  claim: "",
+  evidence: "",
+  shortcuts: "",
+  contrast: "",
+  coverage: "",
+  decision: "",
+  keywords: [],
+};
 
 const designField = (v: unknown) => (typeof v === "string" ? v : "");
 
@@ -142,6 +174,12 @@ export function parseDesign(text: string | null | undefined): Design {
       construct: designField(d.construct),
       failureModes: designField(d.failureModes),
       notes: designField(d.notes),
+      claim: designField(d.claim),
+      evidence: designField(d.evidence),
+      shortcuts: designField(d.shortcuts),
+      contrast: designField(d.contrast),
+      coverage: designField(d.coverage),
+      decision: designField(d.decision),
       keywords: designKeywords(d.keywords),
     };
   } catch {
@@ -155,7 +193,18 @@ export function serializeDesign(d: Design): string {
 
 /** Has the researcher said anything about what the benchmark evaluates? */
 export function hasDesign(d: Design): boolean {
-  return !!(d.purpose.trim() || d.construct.trim() || d.failureModes.trim() || d.notes.trim());
+  return !!(
+    d.purpose.trim() ||
+    d.construct.trim() ||
+    d.failureModes.trim() ||
+    d.notes.trim() ||
+    d.claim.trim() ||
+    d.evidence.trim() ||
+    d.shortcuts.trim() ||
+    d.contrast.trim() ||
+    d.coverage.trim() ||
+    d.decision.trim()
+  );
 }
 
 /**
