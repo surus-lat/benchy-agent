@@ -158,6 +158,16 @@ export function hasDesign(d: Design): boolean {
   return !!(d.purpose.trim() || d.construct.trim() || d.failureModes.trim() || d.notes.trim());
 }
 
+/**
+ * Has the researcher finished the design screen? It asks for two things before
+ * moving on: what we want to find out and what a model that masters the topic
+ * should be able to do. A benchmark created from its research question already
+ * has the first one, and still has to land on the design to write the second.
+ */
+export function designComplete(d: Design): boolean {
+  return !!(d.purpose.trim() && d.construct.trim());
+}
+
 /** The two screens 01 · Criterios is made of: the design first, then the rubric. */
 export type CriteriaStep = "design" | "criteria";
 
@@ -166,12 +176,12 @@ export type CriteriaStep = "design" | "criteria";
  * decision was already made is its rubric: criteria of their own — written by
  * the researcher, or generated from the design and never touched since — open
  * it on the rubric, even when design.json never got written down. A benchmark
- * still on the generic starter rubric has the design missing, and one with
- * nothing defined starts at the design.
+ * still on the generic starter rubric opens on the design until the design is
+ * complete — including a new one that only carries its research question.
  */
 export function criteriaEntryStep(design: Design, criteria: Criterion[], starter: boolean): CriteriaStep {
   const decided = criteria.length > 0 && !starter;
-  return decided || hasDesign(design) ? "criteria" : "design";
+  return decided || designComplete(design) ? "criteria" : "design";
 }
 
 /**

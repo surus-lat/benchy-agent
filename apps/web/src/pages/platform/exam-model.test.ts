@@ -4,6 +4,7 @@ import {
   correctOptionKey,
   criterionMet,
   criteriaEntryStep,
+  designComplete,
   designKeywords,
   groupsOf,
   isMultipleChoiceExam,
@@ -339,9 +340,23 @@ describe("which screen 01 · Criterios opens on", () => {
     expect(criteriaEntryStep(EMPTY_DESIGN, [], true)).toBe("design");
   });
 
-  it("opens on the rubric once the design is written, starter rubric or none", () => {
-    expect(criteriaEntryStep({ ...EMPTY_DESIGN, purpose: "qué" }, generic, true)).toBe("criteria");
-    expect(criteriaEntryStep({ ...EMPTY_DESIGN, construct: "puede" }, [], true)).toBe("criteria");
+  it("opens on the design when a new benchmark only carries its research question", () => {
+    expect(criteriaEntryStep({ ...EMPTY_DESIGN, purpose: "qué" }, generic, true)).toBe("design");
+    expect(criteriaEntryStep({ ...EMPTY_DESIGN, purpose: "qué" }, [], true)).toBe("design");
+    expect(criteriaEntryStep({ ...EMPTY_DESIGN, construct: "puede" }, [], true)).toBe("design");
+  });
+
+  it("opens on the rubric once the design is complete, starter rubric or none", () => {
+    const done = { ...EMPTY_DESIGN, purpose: "qué", construct: "puede" };
+    expect(criteriaEntryStep(done, generic, true)).toBe("criteria");
+    expect(criteriaEntryStep(done, [], true)).toBe("criteria");
+  });
+
+  it("calls the design complete only with the question and the capability", () => {
+    expect(designComplete(EMPTY_DESIGN)).toBe(false);
+    expect(designComplete({ ...EMPTY_DESIGN, purpose: "qué" })).toBe(false);
+    expect(designComplete({ ...EMPTY_DESIGN, purpose: "qué", construct: "  " })).toBe(false);
+    expect(designComplete({ ...EMPTY_DESIGN, purpose: "qué", construct: "puede" })).toBe(true);
   });
 });
 
