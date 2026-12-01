@@ -159,12 +159,14 @@ async def benchy_quality(path: str) -> dict:
     """Before running a benchmark, score every QUESTION with its grader: the
     question itself, not the expert answer (benchy_review grades those).
 
-    Four fixed criteria, graded 0/1 with a one-line justification each: claridad,
+    Fixed criteria, graded 0/1 with a one-line justification each: claridad,
     relevancia, respaldo (lo que la pregunta da por hecho es respaldable desde
-    fuentes citables) and calibre (dificultad de nivel doctoral). The score is
-    the mean of the four. Saves `quality.json` next to the benchmark, which the
-    app shows per question; returns the rows that missed a criterion. The score
-    informs the researcher's approval — it never replaces it.
+    fuentes citables), calibre (dificultad de nivel doctoral) and
+    discriminacion (si responder de memoria, adivinar o seguir una pista del
+    enunciado alcanzaría para pasarla). The score is the mean of the grades.
+    Saves `quality.json` next to the benchmark, which the app shows per
+    question; returns the rows that missed a criterion. The score informs the
+    researcher's approval — it never replaces it.
     """
     try:
         source, ir = _compile(path)

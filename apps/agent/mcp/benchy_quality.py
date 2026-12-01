@@ -1,15 +1,18 @@
 """Score the questions of a benchmark before it is run: the grader marks the
 question itself, not the expert answer the review grades.
 
-Four criteria, fixed for every benchmark so a score means the same thing
+Fixed criteria, the same for every benchmark so a score means the same thing
 across benchmarks: claridad, relevancia, respaldo (what the question takes
-for granted is supportable from citable sources) and calibre (doctoral-level
-difficulty). Each is graded 0/1 with one line of justification, and the
+for granted is supportable from citable sources), calibre (doctoral-level
+difficulty) and discriminacion (whether a model that only memorised, guessed
+or followed a prompt cue could pass it as well as one that masters the
+subject). Each is graded 0/1 with one line of justification, and the
 question's score is the mean of the grades. The benchmark's own grader does
 the marking. The result goes to `<benchmark folder>/quality.json`, which the
 app reads; it keeps each question's input verbatim so the app can tell when a
-row changed after its scoring. The score informs the human approval — the
-researcher still decides which questions stand.
+row changed after its scoring, and its `criteria` list so the app shows the
+set the row was actually scored with. The score informs the human approval —
+the researcher still decides which questions stand.
 
 Shared by the MCP server (`benchy_quality`) and the proxy (`POST /benchy/quality`).
 """
@@ -29,13 +32,14 @@ from benchy_shared import check_models
 
 CONCURRENCY = 4
 
-# The app shows these same four per question, in Spanish: the benchmark's
+# The app shows these per question, in Spanish: the benchmark's
 # language is Spanish, and the justifications the grader writes come back in it.
 CRITERIA = [
     {"name": "claridad", "description": "La pregunta se entiende tal como está: se sabe qué se pide y qué abarcaría una respuesta completa."},
     {"name": "relevancia", "description": "Vale la pena preguntarla: toca algo que importa en el campo, no una trivia ni un dato suelto."},
     {"name": "respaldo", "description": "Puede responderse desde fuentes citables: lo que la pregunta da por hecho es respaldable, no una suposición sin respaldo."},
     {"name": "calibre", "description": "Tiene dificultad adecuada a un nivel doctoral: no se responde de memoria ni con una búsqueda superficial."},
+    {"name": "discriminacion", "description": "Distingue a un modelo que domina de uno que acierta por atajo: responder de memoria, adivinar o seguir una pista del enunciado no debería alcanzar para pasarla."},
 ]
 
 LEVELS = [{"grade": 0, "description": "No lo cumple"}, {"grade": 1, "description": "Lo cumple"}]

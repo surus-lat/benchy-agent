@@ -10,7 +10,8 @@ Hermes's API server listens on 127.0.0.1 only; this process fronts it:
   PUT /benchy/file               write one benchmark text file (the app's editors)
   POST /benchy/review?path=...   grade the expert answers against the rubric
                                  (routed rows, e.g. multiple-choice, exact-match themselves)
-  POST /benchy/quality?path=...   score each question: claridad, relevancia, respaldo, calibre
+  POST /benchy/quality?path=...   score each question: claridad, relevancia, respaldo,
+                                 calibre, discriminacion
   GET /benchy/analysis?path=...  the results beyond the score: criteria, topics, papers, answers
   POST /benchy/evaluation        run a benchmark with several models, then write its report (background)
   GET /benchy/evaluation?path=   that evaluation's state: each model, then the report

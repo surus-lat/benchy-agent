@@ -1,6 +1,6 @@
 ---
 name: benchy-author-benchmark
-description: Turn a researcher's question into a benchy benchmark — the program's input/output schema, the scoring weights, the exam (JSONL), and the AI-system to evaluate — written as files in the org workspace and checked with benchy_validate. Use whenever someone wants to measure what AI models know or get wrong in their field.
+description: Turn a researcher's question into a benchy benchmark — the program's input/output schema, the scoring weights, the exam (JSONL), and the AI-system to evaluate — written as files in the org workspace and checked with benchy_validate, with every item passing the acceptance list (diagnostic, answerable, defensible key, no cues, coverage, provenance). Use whenever someone wants to measure what AI models know or get wrong in their field.
 ---
 # Author a benchmark
 
@@ -41,7 +41,9 @@ to revert it first.
 
 Before the four questions below, settle **what the benchmark sets out to find
 out**: apply `benchy-evaluation-criteria`. It produces `<slug>/design.json`
-(purpose, construct, failureModes, notes, keywords) and, for open questions, the
+(the learning goal — purpose, construct, failureModes, notes — and the item
+design that questions are written against: claim, evidence, shortcuts,
+contrast, coverage, decision — plus `keywords`) and, for open questions, the
 rubric criteria in `benchmark.yaml`. The app shows this as **01 · Criterios**,
 before Fuentes and Preguntas. The design is the north: every source, question and
 criterion must trace back to it. If the researcher asks for questions while the
@@ -170,10 +172,54 @@ ai-system:
   every expert answer with the rubric. An expert answer that misses a criterion is
   a weak key or a criterion worded too strictly; tell the researcher which.
 - Call `benchy_quality("<slug>/benchmark.yaml")` too: the grader scores each
-  question (not its answer) on four fixed criteria — claridad, relevancia,
-  respaldo, calibre — into `quality.json`. A question that misses one is weakly
-  asked or unbackable; tell the researcher which, but the score only informs:
-  approval is always theirs.
+  question (not its answer) on five fixed criteria — claridad, relevancia,
+  respaldo, calibre, discriminacion — into `quality.json`. A question that misses
+  one is weakly asked, unbackable, or answerable without the capability; tell the
+  researcher which, but the score only informs: approval is always theirs.
+
+## Item acceptance: what a question has to show before it enters the exam
+
+An item belongs in the exam only if you can say what it measures, why its key is
+defensible, and what a pass or a failure would tell you. Work through this list
+before a row goes into `exam.jsonl`; a question that fails one of them is
+revised or dropped, and the reason goes to the researcher — never into a score.
+
+- **Maps to the design.** It names the criterion it puts to the test (say so in
+  `why`) and fills a slot `design.json` declares: a failure mode, a coverage
+  category, a difficulty or an edge case. Two questions measuring the same thing
+  while another criterion stays uncovered is one question too many.
+- **Diagnostic.** Success has to supply evidence for the capability, so check
+  the item against `design.json`'s `shortcuts`: could it be passed by a
+  memorised answer, a guess, a cue in the wording or a style the judge likes?
+  If one of those would pass, the item is wrong — do not hope the rubric catches
+  it later.
+- **Answerable.** The prompt plus the allowed sources are enough for the
+  expected answer. If the evidence is intentionally insufficient, the rubric
+  defines what earns credit: abstain, state the assumption, or answer
+  conditionally.
+- **Interpretation.** The wording is clear about what is being asked; where
+  more than one reading is possible on purpose, `why` (or the key) says which
+  responses earn credit and why.
+- **Defensible key.** The expert answer is independently checked against the
+  source — the proper-name and page grep you do anyway — and accepts equivalent
+  wording. It is evidence for the rubric, not the only phrasing that is right.
+- **No unintended cues.** Nothing in the wording, the option structure or the
+  source artifact gives the key away. MC distractors are plausible but
+  defensibly wrong, and each one catches a failure mode the design names.
+- **Coverage contribution.** It fills a planned slot instead of adding another
+  item to an over-represented topic, source or template.
+- **Provenance.** `sources` carries the paper id and page, `why` says what error
+  of a model the question exposes, and the row keeps its stable `id` and
+  `group`.
+
+### Matched pairs when the design asks for a contrast
+
+If `design.json` has a `contrast`, a batch is not complete until the pair is in
+it: one item where changing the decisive fact changes the expected answer, and
+one where changing only the irrelevant wording leaves it unchanged. Give the two
+the same `group`, name both in `why`, and treat the pair as one claim — the
+claim rests on the model handling **both** versions, not on either item alone.
+A single correct answer never says which of the two happened.
 
 ## Questions from the researcher's papers
 
@@ -198,6 +244,9 @@ write every question from them:
   criteria — do not test the same criterion twice while another is uncovered —
   and name in `why` the criteria each question tests. If `design.json` names no
   failure modes, derive them from the criteria instead of aiming at nothing.
+  Then fill the slots `design.json`'s `coverage` declares (task types,
+  difficulty, edge cases) and run the item acceptance list above: an item that
+  cannot pass it gets revised before it is written, not after it is scored.
 - **No two questions measure the same thing, and not every question is
   identification** (what word, what language, what date): mix forms — a
   situated case or a testimony, explain why, compare, apply. A batch where every

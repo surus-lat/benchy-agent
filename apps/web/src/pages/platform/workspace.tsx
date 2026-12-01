@@ -150,6 +150,12 @@ type Event = { id: string; at: number; who: "Vos" | "Juez"; path: string; change
 /** 0.75, not 0.7500000000000001: the quality badge reads like a grade. */
 const trimScore = (s: number) => String(Math.round(s * 100) / 100);
 
+/** The criteria a scored row was graded with — its own grades when it has
+ *  them (an older quality.json holds the four it was scored with), every
+ *  known criterion otherwise. */
+const qualityNames = (row: { criteria?: Record<string, unknown> } | null | undefined): string[] =>
+  row?.criteria && Object.keys(row.criteria).length > 0 ? Object.keys(row.criteria) : QUALITY_CRITERIA;
+
 /** The exam's language (benchmark.language): its text fields declare it, for spell check. */
 const ExamLang = createContext("es");
 
@@ -169,7 +175,7 @@ function batchPrompt(n: number, slug: string, ids: string[] = [], exam: { mc: bo
     ids.length > 0
       ? `estos papers del benchmark: ${ids.join(", ")} (la lista en ${slug}/sources.json, el texto de cada uno en ${slug}/sources/)`
       : `los papers del benchmark (${slug}/sources.json)`;
-  const design = `Antes de escribirlas, leé el diseño del benchmark en ${slug}/design.json (qué queremos averiguar, qué debería poder hacer un modelo que domina el tema y qué errores buscamos exponer) y la rúbrica en ${slug}/benchmark.yaml: los criterios son de donde salen las preguntas. Planificá antes de escribir, criterio por criterio —qué respondería un modelo que incumple cada uno— y escribí las preguntas que provocan esas respuestas: entre las ${n}, cubrí criterios distintos (si hay criterios sin cubrir, no midas dos veces el mismo) y nombrá en el campo why de questions.json los criterios que prueba cada una. Que ninguna pregunta mida lo mismo que otra, y no todas pueden ser de identificar una palabra o un dato: alguna situada en un caso o un testimonio, alguna que pida razonar —explicar, comparar, aplicar— y no solo reconocer. Y la pregunta es de la disciplina, no del material fuente: nunca la encuadres en el corpus —«según el artículo», «basándote en el estudio», «¿qué documenta el paper?», «con este corpus»—, porque eso la vuelve comprensión de lectura; presentá el caso o la afirmación y pedí el juicio disciplinario, y dejá los papers en sources como respaldo de la respuesta experta. Apuntá a un error del diseño; si design.json no nombra errores, deriválos de los criterios. Si el benchmark toca ejes culturales —lengua o variedad local, prácticas, tradiciones de una comunidad—, leé antes tu skill benchy-cultural-benchmark-design y aplicá su diseño de tareas y sus anti-patrones: una tanda en la que todo es recordación es la advertencia AP-2, y si ${slug}/cultural-design.md no existe, escribilo.`;
+  const design = `Antes de escribirlas, leé el diseño del benchmark en ${slug}/design.json (qué queremos averiguar, qué debería poder hacer un modelo que domina el tema y qué errores buscamos exponer) y la rúbrica en ${slug}/benchmark.yaml: los criterios son de donde salen las preguntas. Planificá antes de escribir, criterio por criterio —qué respondería un modelo que incumple cada uno— y escribí las preguntas que provocan esas respuestas: entre las ${n}, cubrí criterios distintos (si hay criterios sin cubrir, no midas dos veces el mismo) y nombrá en el campo why de questions.json los criterios que prueba cada una. Que ninguna pregunta mida lo mismo que otra, y no todas pueden ser de identificar una palabra o un dato: alguna situada en un caso o un testimonio, alguna que pida razonar —explicar, comparar, aplicar— y no solo reconocer. Y la pregunta es de la disciplina, no del material fuente: nunca la encuadres en el corpus —«según el artículo», «basándote en el estudio», «¿qué documenta el paper?», «con este corpus»—, porque eso la vuelve comprensión de lectura; presentá el caso o la afirmación y pedí el juicio disciplinario, y dejá los papers en sources como respaldo de la respuesta experta. Apuntá a un error del diseño; si design.json no nombra errores, deriválos de los criterios. Antes de dar por buena cada una, pasala por la lista: prueba un criterio y un lugar de la cobertura que declara design.json, se puede responder con lo que la pregunta entrega, no da pistas de la clave y su respuesta experta se sostiene con las fuentes que citás. Si design.json define un contraste en el campo contrast, escribí el par: uno donde cambiar el dato decisivo cambia la respuesta y otro donde cambiar solo la redacción la deja igual. Si el benchmark toca ejes culturales —lengua o variedad local, prácticas, tradiciones de una comunidad—, leé antes tu skill benchy-cultural-benchmark-design y aplicá su diseño de tareas y sus anti-patrones: una tanda en la que todo es recordación es la advertencia AP-2, y si ${slug}/cultural-design.md no existe, escribilo.`;
   if (exam.mc && exam.open)
     return `Generá ${n} preguntas nuevas para este examen a partir de ${which}: leé los papers primero y para cada pregunta elegí el tipo que le conviene —de opción múltiple cuando mida reconocer un dato o una clasificación y haya distractores plausibles, abierta cuando pida razonar, explicar, comparar o aplicar—, y que la tanda mezcle las dos. ${design} En exam.jsonl una pregunta abierta lleva input.question y expected.answer anidados, así: {"input": {"question": "…"}, "expected": {"answer": "…"}}; una de opción múltiple lleva además input.options como objeto {"a": "…", "b": "…", "c": "…", "d": "…"} y su expected.answer es el texto EXACTO de la opción correcta (se corrige por coincidencia exacta, sin variantes). En questions.json, sources lleva el id del paper y la página (por ejemplo "conicet-179477 p. 4"). ${tail}`;
   if (exam.mc)
@@ -2025,7 +2031,9 @@ function QuestionEditor({
             <p className="ws-note">El juez no pudo medir esta pregunta: {q.quality.error.message}</p>
           ) : q.quality ? (
             <>
-              {QUALITY_CRITERIA.map((name) => {
+              {/* An older quality.json carries the four criteria it was
+                  scored with; the fifth row would read as an empty one. */}
+              {qualityNames(q.quality).map((name) => {
                 const c = q.quality!.criteria?.[name];
                 return (
                   <div key={name} className="ws-qcrit">
@@ -2035,10 +2043,10 @@ function QuestionEditor({
                   </div>
                 );
               })}
-              <p className="ws-engine-line">→ puntajes sobre claridad, relevancia, respaldo y calibre · informan, no deciden: aprobarla sigue siendo tu decisión</p>
+              <p className="ws-engine-line">→ puntajes sobre {qualityNames(q.quality).join(", ")} · informan, no deciden: aprobarla sigue siendo tu decisión</p>
             </>
           ) : (
-            <p className="ws-note">La segunda lectura también evalúa la calidad de la pregunta en claridad, relevancia, respaldo y calibre.</p>
+            <p className="ws-note">La segunda lectura también evalúa la calidad de la pregunta en claridad, relevancia, respaldo, calibre y discriminación.</p>
           )}
         </div>
           </>
