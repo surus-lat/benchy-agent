@@ -17,6 +17,13 @@ import { parseDocument, YAMLMap, type Document } from "yaml";
 
 export type ExamRow = { input: Record<string, unknown>; expected: Record<string, unknown> };
 
+/** The researcher's dissent from an objection the judge raised. */
+export type Dissent = {
+  text: string;
+  by: string;
+  at: string; // ISO date
+};
+
 export type QuestionMeta = {
   why?: string;
   sources?: string[];
@@ -28,6 +35,8 @@ export type QuestionMeta = {
   /** Who approved it and when (ISO), set by the app. */
   approved_by?: string;
   approved_at?: string;
+  /** The researcher's dissent from an objection the judge raised. Optional. */
+  dissent?: Dissent;
 };
 
 /** Written by the org's agent (the skill writes by: "agente"). */
@@ -149,6 +158,16 @@ export function hasDesign(d: Design): boolean {
   return !!(d.purpose.trim() || d.construct.trim() || d.failureModes.trim() || d.notes.trim());
 }
 
+/**
+ * Has the researcher finished the design screen? It asks for two things before
+ * moving on: what we want to find out and what a model that masters the topic
+ * should be able to do. A benchmark created from its research question already
+ * has the first one, and still has to land on the design to write the second.
+ */
+export function designComplete(d: Design): boolean {
+  return !!(d.purpose.trim() && d.construct.trim());
+}
+
 /** The two screens 01 · Criterios is made of: the design first, then the rubric. */
 export type CriteriaStep = "design" | "criteria";
 
@@ -157,12 +176,12 @@ export type CriteriaStep = "design" | "criteria";
  * decision was already made is its rubric: criteria of their own — written by
  * the researcher, or generated from the design and never touched since — open
  * it on the rubric, even when design.json never got written down. A benchmark
- * still on the generic starter rubric has the design missing, and one with
- * nothing defined starts at the design.
+ * still on the generic starter rubric opens on the design until the design is
+ * complete — including a new one that only carries its research question.
  */
 export function criteriaEntryStep(design: Design, criteria: Criterion[], starter: boolean): CriteriaStep {
   const decided = criteria.length > 0 && !starter;
-  return decided || hasDesign(design) ? "criteria" : "design";
+  return decided || designComplete(design) ? "criteria" : "design";
 }
 
 /**
@@ -485,4 +504,35 @@ export function criterionMet(r: ReviewRow, c: Criterion): boolean | null {
   const g = r.criteria?.[c.key]?.grade;
   if (g === undefined) return null;
   return g >= (c.levels[c.levels.length - 1] ?? 1);
+}
+
+// ---- keyboard shortcut guard ---------------------------------------------------
+
+/**
+ * Whether a keyboard event should be ignored by shortcuts (A/C/D for review).
+ *
+ * Returns true (suppress the shortcut) when:
+ * - Any modifier key is held (metaKey, ctrlKey, altKey)
+ * - The target is an input, textarea, select, or contentEditable element
+ *
+ * This is a pure function so it can be unit tested without DOM setup.
+ */
+export function shouldSuppressShortcut(e: {
+  metaKey: boolean;
+  ctrlKey: boolean;
+  altKey: boolean;
+  target: EventTarget | null;
+}): boolean {
+  // Suppress if modifier keys are held
+  if (e.metaKey || e.ctrlKey || e.altKey) return true;
+
+  // Suppress if the target is an interactive element
+  const target = e.target;
+  if (!target || typeof (target as HTMLElement).tagName !== "string") return false;
+  const el = target as HTMLElement;
+  const tag = el.tagName.toLowerCase();
+  if (tag === "input" || tag === "textarea" || tag === "select") return true;
+  if (el.isContentEditable) return true;
+
+  return false;
 }

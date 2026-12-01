@@ -97,17 +97,55 @@
 .ws-ver.err { color: var(--fail); background: var(--fail-bg); }
 /* Published: its definition is frozen. A draft reverted from a version says so. */
 .ws-ver.pub { color: var(--amber-deep); background: var(--amber-soft); border: 1px solid var(--amber-line); }
+/* Old stages nav - kept for reference but replaced by moments */
 .ws-stages { display: flex; align-items: center; gap: 4px; margin-left: 8px; flex-wrap: wrap; }
 .ws-stages button { display: flex; align-items: center; gap: 7px; border: 0; border-radius: 9px; padding: 6px 11px; font-size: 13.5px; white-space: nowrap; background: transparent; color: var(--ink-soft); }
 .ws-stages button:hover:not(.on) { background: rgba(42, 46, 58, 0.05); }
 .ws-stages button.on { background: var(--ink); color: #fff; }
 .ws-stages .n { font: 400 11.5px var(--mono); color: var(--muted); }
 .ws-stages button.on .n { color: var(--amber); }
+
+/* ---- Moments nav: three groups with stage state ---- */
+.ws-moments { display: flex; gap: 10px; margin-left: 8px; flex-wrap: wrap; align-items: stretch; }
+.ws-moment { display: flex; align-items: center; gap: 9px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper-2); min-width: 0; }
+.ws-moment.on { border-color: var(--amber-line); background: var(--amber-soft); }
+.ws-moment.done { border-color: var(--ok-line); background: var(--ok-bg); }
+.ws-moment-n { font: 700 10.5px var(--mono); color: var(--faint); }
+.ws-moment.on .ws-moment-n { color: var(--amber-ink); }
+.ws-moment.done .ws-moment-n { color: var(--ok); }
+.ws-moment-t { font: 700 12.5px var(--sans); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ws-moment.on .ws-moment-t, .ws-moment.done .ws-moment-t { color: var(--ink); }
+.ws-moment-ck { margin-left: auto; color: var(--ok); font-weight: 800; font-size: 12px; }
+.ws-moment-stages { display: flex; gap: 2px; }
+.ws-stage-btn { display: flex; align-items: center; gap: 5px; border: 0; border-radius: 7px; padding: 4px 8px; font-size: 12px; white-space: nowrap; background: transparent; color: var(--ink-soft); }
+.ws-stage-btn:hover:not(.on) { background: rgba(42, 46, 58, 0.06); }
+.ws-stage-btn.on { background: var(--ink); color: #fff; }
+.ws-stage-btn .n { font: 400 10px var(--mono); color: var(--muted); }
+.ws-stage-btn.on .n { color: var(--amber); }
+.ws-stage-state { font-size: 8px; }
+.ws-stage-btn.done .ws-stage-state { color: var(--ok); }
+.ws-stage-btn.blocked .ws-stage-state { color: var(--faint); }
+.ws-stage-btn.blocked { opacity: 0.5; }
+@media (max-width: 1200px) { .ws-moment-t { display: none; } .ws-moment { padding: 5px 8px; gap: 6px; } }
+@media (max-width: 900px) { .ws-moment-n { display: none; } .ws-moment-ck { display: none; } }
 .ws-toolbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .ws-saved { font: 400 12px var(--mono); color: var(--muted); white-space: nowrap; }
 /* The stage's next step, kept out of the working area; the tooltip explains it. */
 .ws-cta { flex: none; }
 .ws-cta.off { opacity: 0.4; cursor: not-allowed; }
+
+/* ---- Persistent banner below toolbar ---- */
+.ws-banner { flex: none; display: flex; align-items: center; gap: 16px; padding: 10px 16px; border-bottom: 1px solid var(--line-soft); background: var(--paper); }
+.ws-banner-purpose { display: flex; align-items: baseline; gap: 8px; flex: 1; min-width: 0; }
+.ws-banner-purpose .k { font: 700 10.5px var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--amber-ink); flex: none; }
+.ws-banner-purpose .q { font: 600 13.5px var(--sans); color: var(--ink-deep); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ws-banner-step { flex: none; font: 400 11px var(--mono); color: var(--muted); }
+.ws-banner-why { flex: none; font-size: 11.5px; color: var(--body); border-left: 1px solid var(--line); padding-left: 16px; max-width: 300px; }
+.ws-banner-next { display: flex; align-items: baseline; gap: 6px; font-size: 11.5px; color: var(--amber-deep); border-left: 1px solid var(--amber-line); padding-left: 16px; max-width: 320px; }
+.ws-banner-next .mono { flex: none; font-size: 10px; }
+@media (max-width: 1100px) { .ws-banner-why { display: none; } }
+@media (max-width: 900px) { .ws-banner-next { display: none; } }
+@media (max-width: 700px) { .ws-banner { flex-wrap: wrap; } .ws-banner-step { width: 100%; order: -1; } }
 
 .ws-btn-dark, .ws-btn-line { display: inline-flex; align-items: center; justify-content: center; gap: 8px; white-space: nowrap; transition: transform 160ms var(--eo), background-color 150ms ease, border-color 150ms ease; }
 .ws-btn-dark:active:not(:disabled), .ws-btn-line:active:not(:disabled), .ws-chips button:active:not(:disabled) { transform: scale(0.97); }
@@ -189,6 +227,46 @@
 .ws-qlist-foot .ico { width: 20px; height: 20px; flex: none; display: grid; place-items: center; border-radius: 6px; }
 .ws-qlist-foot .ico.dashed { border: 1px dashed #cfc7be; color: var(--muted); }
 .ws-qlist-foot .ico.amberbox { background: var(--amber-wash); font: 500 10px var(--mono); color: var(--amber-deep); }
+
+/* Review mode button in question list */
+.ws-review-btn { width: 100%; display: flex; align-items: center; gap: 8px; border: 1px solid var(--amber-line); background: var(--amber-soft); border-radius: 10px; padding: 9px 12px; font-size: 13px; color: var(--amber-deep); text-align: left; cursor: pointer; margin-bottom: 6px; }
+.ws-review-btn:hover { background: var(--amber-wash); }
+
+/* ---- Review mode: focused view for one-by-one review ---- */
+.ws-review { flex: 1; display: flex; flex-direction: column; padding: 18px; overflow-y: auto; }
+.ws-review-head { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
+.ws-review-counter { display: flex; align-items: baseline; gap: 6px; font-size: 14px; }
+.ws-review-counter .label { font-size: 12px; color: var(--muted); }
+.ws-review-progress { flex: 1; height: 6px; border-radius: 999px; background: var(--line-soft); overflow: hidden; min-width: 100px; }
+.ws-review-progress span { display: block; height: 100%; background: var(--ok-dot); border-radius: 999px; transition: width 300ms var(--eo); }
+.ws-review-card { max-width: 740px; border: 1px solid var(--line); border-radius: 14px; background: #fff; padding: 24px 28px; }
+.ws-review-status { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 12px; }
+.ws-review-status .badge { font: 600 11px var(--mono); letter-spacing: 0.04em; text-transform: uppercase; padding: 4px 10px; border-radius: 999px; }
+.ws-review-status .badge.amber { color: var(--amber-deep); background: var(--amber-wash); }
+.ws-review-q { font-size: 18px; font-weight: 600; line-height: 1.45; margin: 0 0 18px; color: var(--ink-deep); }
+.ws-review-answer { padding: 14px 16px; background: var(--ok-bg); border: 1px solid var(--ok-line); border-radius: 10px; margin-bottom: 14px; }
+.ws-review-answer .text { margin: 8px 0 0; font-size: 14px; line-height: 1.55; color: var(--ink-soft); }
+.ws-review-sources { font-size: 12px; color: var(--muted); margin-bottom: 14px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ws-review-sources .source { font-family: var(--mono); }
+.ws-review-objection { padding: 14px 16px; background: var(--amber-soft); border: 1px solid var(--amber-line); border-radius: 10px; margin-bottom: 18px; }
+.ws-review-objection .obj { margin: 8px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--ink-soft); }
+.ws-review-objection .obj strong { color: var(--amber-deep); }
+.ws-review-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 20px; }
+.ws-review-actions .kbd { font: 700 10px var(--mono); border: 1px solid; border-bottom-width: 2px; border-radius: 4px; padding: 1px 5px; margin-left: 6px; }
+.ws-review-actions .ws-btn-dark .kbd { border-color: rgba(255,255,255,.4); background: transparent; color: #eafff5; }
+.ws-review-actions .ws-btn-line .kbd { border-color: var(--line-strong); background: var(--paper-2); color: var(--muted); }
+.ws-review-byline { margin-left: auto; font-size: 11.5px; color: var(--muted); }
+.ws-review-hint { margin-top: 14px; font-size: 12px; color: var(--muted); }
+
+/* Dissent: the researcher disagrees with the judge's objection */
+.ws-dissent-saved { margin: 10px 0 0; padding: 10px 12px; background: rgba(42, 46, 58, 0.04); border: 1px solid var(--line-soft); border-radius: 8px; font-size: 13px; line-height: 1.5; color: var(--ink-soft); }
+.ws-dissent-saved strong { color: var(--ink); }
+.ws-dissent-form { margin-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.ws-dissent-form textarea { width: 100%; border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; font: 13px var(--sans); color: var(--ink); line-height: 1.5; resize: vertical; }
+.ws-dissent-form textarea:focus { outline: none; border-color: var(--ink); }
+.ws-dissent-form textarea::placeholder { color: var(--muted); }
+.ws-dissent-actions { display: flex; gap: 8px; }
+
 .ws-batch { position: absolute; left: 10px; right: 10px; bottom: 48px; z-index: 3; display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 12px; background: #fff; box-shadow: 0 12px 28px -14px rgba(42, 46, 58, 0.3); transform-origin: bottom center; animation: ws-pop 200ms var(--eo) both; }
 .ws-batch .h { padding: 12px 12px 4px; font-size: 14px; font-weight: 600; }
 .ws-batch .h span { font-weight: 400; font-size: 12.5px; color: var(--body); }
@@ -389,6 +467,12 @@
 .ws-sysfoot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 11px 16px; border-top: 1px solid var(--line-soft); background: var(--paper-2); font-size: 13px; color: var(--ink-soft); }
 .ws-results { display: flex; flex-direction: column; gap: 12px; }
 .ws-results .ws-eyebrow { margin-bottom: 0 !important; }
+/* Research question at the top of results */
+.ws-res-purpose { margin-bottom: 18px; padding: 16px; background: var(--paper-2); border: 1px solid var(--line-soft); border-radius: 12px; }
+.ws-res-purpose .ws-eyebrow { margin-bottom: 6px; }
+.ws-res-purpose .purpose { font-size: 16px; font-weight: 500; line-height: 1.4; color: var(--ink); margin-bottom: 10px; }
+.ws-res-purpose .disclaimer { font-size: 13px; line-height: 1.5; color: var(--ink-soft); }
+.ws-res-purpose .ws-trial-mark { margin-bottom: 10px; padding: 8px 12px; border-radius: 6px; background: var(--amber-soft); border: 1px solid var(--amber-line); font-size: 13px; line-height: 1.5; color: var(--amber-deep); }
 .ws-bar-row { display: grid; grid-template-columns: minmax(0, 10rem) minmax(0, 1fr) 3rem; align-items: center; gap: 12px; }
 .ws-bar-row .m { font: 400 12.5px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-bar-row .track { display: block; height: 9px; background: var(--surface-2); border-radius: 2px; overflow: hidden; }
@@ -761,6 +845,8 @@
 .ws-eval-warn { margin: 0; padding: 10px 14px; border-top: 1px solid var(--amber-line); background: var(--amber-soft); font-size: 12.5px; line-height: 1.5; color: var(--amber-deep); }
 /* A hard stop, not a soft warning: without criteria there is nothing to grade. */
 .ws-eval-warn.stop { border-top-color: var(--fail-line); background: var(--fail-bg); color: var(--fail); }
+/* Trial run: the evaluation ran with unapproved questions. */
+.ws-trial-run { margin: 0; padding: 10px 14px; border-radius: 8px; background: var(--amber-soft); font-size: 13px; line-height: 1.5; color: var(--amber-deep); border: 1px solid var(--amber-line); }
 
 @media (max-width: 1150px) {
   /* Keep the stage tabs and the next-step button on one row: a second row in the

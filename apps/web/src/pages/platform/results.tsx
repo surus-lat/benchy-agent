@@ -70,6 +70,8 @@ export function ResultsStage({
   go,
   focus,
   clearFocus,
+  unapproved = 0,
+  purpose,
 }: {
   bench: BenchSummary;
   evaluation: EvaluationState;
@@ -82,6 +84,10 @@ export function ResultsStage({
   go: (s: ResultsStageRoute) => void;
   /** A model opened from 04 · Evaluación's board: its detail opens on arrival. */
   focus: string | null;
+  /** Questions not yet approved: the results are from a trial run if >0. */
+  unapproved?: number;
+  /** Research purpose from design.json. */
+  purpose?: string;
   clearFocus: () => void;
 }) {
   const { analysis, error, loading, retry } = useAnalysis(bench);
@@ -118,11 +124,36 @@ export function ResultsStage({
   const ev = evaluation.evaluation;
   const running = !!ev && (ev.state === "running" || ev.state === "reporting");
 
+  // Derived: trial run if there are unapproved questions OR any model's run is stale (different exam version).
+  const anyStale = analysis?.models.some((m) => m.stale) ?? false;
+  const isTrialRun = models.length > 0 && (unapproved > 0 || anyStale);
+
   return (
     <>
       <div className="ws-scroll ws-pad-lg">
         <div className="ws-ana">
           <p className="ws-eyebrow">05 · Resultados · {bench.doc?.title ?? bench.slug}</p>
+
+          {/* The research question framing these results */}
+          {purpose && (
+            <div className="ws-res-purpose">
+              <p className="ws-eyebrow">Tu pregunta</p>
+              <p className="purpose">{purpose}</p>
+              {isTrialRun && (
+                <p className="ws-trial-mark">
+                  <span className="mono amber">[DE PRUEBA]</span>{" "}
+                  Estos resultados son una prueba, no un resultado para publicar.{" "}
+                  {unapproved > 0
+                    ? `Faltan aprobar ${unapproved} ${unapproved === 1 ? "pregunta" : "preguntas"}.`
+                    : "Esta corrida es de una versión anterior del examen."}
+                </p>
+              )}
+              <p className="disclaimer">
+                Estos puntajes miden lo que este examen define. No son un veredicto general sobre los modelos.
+              </p>
+            </div>
+          )}
+
           {ev && (running || ev.state === "interrupted" || ev.models.some(m => m.state === "error") || ev.report.state === "error") && (
             <div className="ws-res-live">
               <EvaluationProgress bench={bench} ev={ev} catalog={catalog} onReport={() => void evaluation.startReport()} onRecover={recover} />

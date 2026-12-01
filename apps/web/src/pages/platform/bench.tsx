@@ -287,7 +287,7 @@ function ExamTab({ bench }: { bench: BenchSummary }) {
     <section className="bp-page" style={{ paddingTop: 24 }}>
       <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
         <p style={{ margin: 0, fontSize: 14 }} className="body">
-          <span style={{ color: "var(--ink)", fontWeight: 500 }}>{check.total} ítems</span> en {bench.doc?.examPath?.split("/").pop() ?? "exam.jsonl"} ·{" "}
+          <span style={{ color: "var(--ink)", fontWeight: 500 }}>{check.total} ítems</span> en el examen ·{" "}
           {check.valid} válidos · {check.rejected} rechazados
         </p>
         <div className="seg" role="group" aria-label="Filtrar">

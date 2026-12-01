@@ -4,6 +4,7 @@ import {
   addCriterion,
   criteriaEntryStep,
   designKeywords,
+  designComplete,
   hasDesign,
   MAX_CRITERIA,
   MAX_KEYWORDS,
@@ -157,7 +158,7 @@ export function CriteriaStage({
 
   /** Design first; a benchmark that already has one, or a rubric of its own,
    *  opens straight in the rubric. */
-  const [startedWithDesign] = useState(() => hasDesign(exam.design));
+  const [startedWithDesign] = useState(() => designComplete(exam.design));
   const [step, setStep] = useState<CriteriaStep>(() =>
     criteriaEntryStep(exam.design, criteria, criteria.length === 0 || isStarterRubric(criteria)),
   );

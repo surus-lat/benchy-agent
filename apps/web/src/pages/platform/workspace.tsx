@@ -19,6 +19,7 @@ import {
   QUALITY_CRITERIA,
   rubricMissing,
   shareOf,
+  shouldSuppressShortcut,
   titleOf,
   type Criterion,
   type Question,
@@ -65,6 +66,75 @@ const STAGES = [
   ["publicacion", "06", "Publicación"],
 ] as const;
 type Stage = (typeof STAGES)[number][0];
+
+/** What each stage is for — the researcher reads this, not the stage number. */
+const STAGE_WHY: Record<Stage, string> = {
+  criterios: "Definís qué querés averiguar y cómo se mide cada respuesta.",
+  fuentes: "Elegís los papers de donde salen las preguntas.",
+  autoria: "Revisás cada pregunta y su respuesta experta. Nada entra sin tu aprobación.",
+  evaluacion: "Elegís los modelos y corrés la evaluación.",
+  resultados: "Leés lo que arrojó la evaluación, modelo por modelo.",
+  publicacion: "Publicás los resultados y el informe con tu nombre.",
+};
+
+/** The three moments of a benchmark: group the six stages visually. */
+const MOMENTS = [
+  { id: "disenar", label: "Diseñar", stages: ["criterios", "fuentes"] as Stage[] },
+  { id: "construir", label: "Construir el examen", stages: ["autoria"] as Stage[] },
+  { id: "probar", label: "Poner a prueba", stages: ["evaluacion", "resultados", "publicacion"] as Stage[] },
+] as const;
+
+/** Stage state: done, in progress, or blocked. Derived from existing data. */
+type StageState = "done" | "current" | "pending" | "blocked";
+
+function computeStageStates(params: {
+  currentStage: Stage;
+  hasDesign: boolean;
+  hasCriteria: boolean;
+  hasSources: boolean;
+  hasQuestions: boolean;
+  allApproved: boolean;
+  hasRuns: boolean;
+  isPublished: boolean;
+}): Record<Stage, StageState> {
+  const { currentStage, hasDesign, hasCriteria, hasSources, hasQuestions, allApproved, hasRuns, isPublished } = params;
+  const result: Record<Stage, StageState> = {
+    criterios: "pending",
+    fuentes: "pending",
+    autoria: "pending",
+    evaluacion: "pending",
+    resultados: "pending",
+    publicacion: "pending",
+  };
+
+  // criterios: done if has design and criteria
+  if (hasDesign && hasCriteria) result.criterios = "done";
+
+  // fuentes: blocked if no criteria, done if has sources
+  if (!hasCriteria) result.fuentes = "blocked";
+  else if (hasSources) result.fuentes = "done";
+
+  // autoria: blocked if no sources, done if all approved
+  if (!hasSources) result.autoria = "blocked";
+  else if (allApproved && hasQuestions) result.autoria = "done";
+
+  // evaluacion: blocked if no questions, done if has runs
+  if (!hasQuestions) result.evaluacion = "blocked";
+  else if (hasRuns) result.evaluacion = "done";
+
+  // resultados: blocked if no runs, done if has runs
+  if (!hasRuns) result.resultados = "blocked";
+  else result.resultados = "done";
+
+  // publicacion: blocked if no runs, done if published
+  if (!hasRuns) result.publicacion = "blocked";
+  else if (isPublished) result.publicacion = "done";
+
+  // The current stage overrides
+  result[currentStage] = "current";
+
+  return result;
+}
 
 const BRACKET: Record<QStatus, [string, string]> = {
   done: ["[✓]", "ok"],
@@ -336,7 +406,7 @@ export default function Workspace({ slug, stage: stageParam }: { slug: string; s
   const running = evaluation.active;
   const busy = chat.pending || reviewing || scoring;
   const statusText = reviewing
-    ? `El juez está revisando ${qs.length} respuestas expertas contra los criterios de evaluación…`
+    ? `El juez está haciendo la segunda lectura de ${qs.length} respuestas expertas…`
     : scoring
       ? `El juez está midiendo la calidad de ${qs.length} preguntas…`
     : ev?.state === "running"
@@ -372,7 +442,7 @@ export default function Workspace({ slug, stage: stageParam }: { slug: string; s
         <div className="ws-mswitch">
           <button className={front === "A" ? "on" : ""} onClick={() => bringFront("A")}>A · Interfaz</button>
           <button className={front === "B" ? "on" : ""} onClick={() => bringFront("B")}>
-            B · Agente {unread ? `· ${unread}` : ""}
+            B · Tu asistente {unread ? `· ${unread}` : ""}
           </button>
         </div>
 
@@ -405,14 +475,20 @@ export default function Workspace({ slug, stage: stageParam }: { slug: string; s
                 BORRADOR DE v{bench.publication.basedOn ?? bench.publication.version}
               </span>
             ) : null}
-            <nav aria-label="Etapas" className="ws-stages">
-              {STAGES.map(([k, num, label]) => (
-                <button key={k} ref={tourAnchorRef(`tour-ws-tab-${k}`)} className={stage === k ? "on" : ""} onClick={() => go(k)}>
-                  <span className="n">{num}</span>
-                  {label}
-                </button>
-              ))}
-            </nav>
+            <StagesNav
+              currentStage={stage}
+              stageStates={computeStageStates({
+                currentStage: stage,
+                hasDesign: !!(exam.design.purpose.trim() || exam.design.construct.trim()),
+                hasCriteria: (exam.criteria?.length ?? 0) > 0,
+                hasSources: papers.length > 0,
+                hasQuestions: qs.length > 0,
+                allApproved: qs.length > 0 && qs.every((q) => q.status === "done"),
+                hasRuns: bench.runs.length > 0,
+                isPublished: bench.publication?.state === "published",
+              })}
+              go={go}
+            />
             <div className="ws-toolbar-right">
               {/* The status bar's readout, moved up: the stage keeps the room. */}
               <span className="ws-live" title={liveTip}>
@@ -444,6 +520,13 @@ export default function Workspace({ slug, stage: stageParam }: { slug: string; s
               )}
             </div>
           </div>
+
+          <StageBanner
+            stage={stage}
+            purpose={exam.design.purpose}
+            cta={cta}
+            onCriteria={() => go("criterios")}
+          />
 
           {exam.error && (
             <p className="ws-alert" role="alert">
@@ -585,6 +668,8 @@ export default function Workspace({ slug, stage: stageParam }: { slug: string; s
                 go={go}
                 focus={detail}
                 clearFocus={clearDetail}
+                unapproved={openExam ? qs.length - approved : 0}
+                purpose={exam.design.purpose}
               />
             ) : (
               <PublicationStage bench={bench} exam={exam} openExam={openExam} mcExam={mcExam} go={go} showAgent={() => bringFront("B")} evaluation={evaluation} />
@@ -679,6 +764,99 @@ function ValidationBadge({ bench }: { bench: BenchSummary }) {
   );
 }
 
+/** Navigation grouped in three moments, with stage state indicators. */
+function StagesNav({
+  currentStage,
+  stageStates,
+  go,
+}: {
+  currentStage: Stage;
+  stageStates: Record<Stage, StageState>;
+  go: (s: Stage) => void;
+}) {
+  return (
+    <nav aria-label="Etapas" className="ws-moments">
+      {MOMENTS.map((moment, mi) => {
+        const momentActive = moment.stages.includes(currentStage);
+        const momentDone = moment.stages.every((s) => stageStates[s] === "done");
+        return (
+          <div key={moment.id} className={`ws-moment${momentActive ? " on" : ""}${momentDone ? " done" : ""}`}>
+            <span className="ws-moment-n">{String(mi + 1).padStart(2, "0")}</span>
+            <span className="ws-moment-t">{moment.label}</span>
+            {momentDone && <span className="ws-moment-ck">✓</span>}
+            <div className="ws-moment-stages">
+              {moment.stages.map((stageKey) => {
+                const st = STAGES.find(([k]) => k === stageKey);
+                if (!st) return null;
+                const [k, num, label] = st;
+                const state = stageStates[k];
+                return (
+                  <button
+                    key={k}
+                    ref={tourAnchorRef(`tour-ws-tab-${k}`)}
+                    className={`ws-stage-btn${currentStage === k ? " on" : ""} ${state}`}
+                    onClick={() => go(k)}
+                    title={state === "blocked" ? "Completá los pasos anteriores primero" : undefined}
+                  >
+                    <span className="ws-stage-state">
+                      {state === "done" ? "✓" : state === "blocked" ? "○" : "●"}
+                    </span>
+                    <span className="n">{num}</span>
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+    </nav>
+  );
+}
+
+/** Persistent banner below the tabs: the research question, the step, and what this step is for. */
+function StageBanner({
+  stage,
+  purpose,
+  cta,
+  onCriteria,
+}: {
+  stage: Stage;
+  purpose: string;
+  cta: StageCta | null;
+  onCriteria: () => void;
+}) {
+  const stageIndex = STAGES.findIndex(([k]) => k === stage);
+  const stepNum = stageIndex + 1;
+  const why = STAGE_WHY[stage];
+  const hasPurpose = !!purpose.trim();
+
+  return (
+    <div className="ws-banner">
+      <div className="ws-banner-purpose">
+        <span className="k">Tu pregunta</span>
+        {hasPurpose ? (
+          <span className="q">{purpose}</span>
+        ) : (
+          <button className="ws-link" onClick={onCriteria}>
+            Definí qué querés averiguar →
+          </button>
+        )}
+      </div>
+      <div className="ws-banner-step">
+        <span className="mono">Paso {stepNum} de 6</span>
+      </div>
+      <div className="ws-banner-why">{why}</div>
+      {cta && cta.disabled && cta.tip && (
+        <div className="ws-banner-next">
+          <span className="mono amber">[·]</span>
+          <span>{cta.tip.split(".")[0]}.</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ---- 03 · Preguntas -------------------------------------------------------------
 
 function Authoring({
@@ -763,6 +941,8 @@ function Authoring({
   const [filter, setFilter] = useState<"all" | "pend" | "issues">("all");
   const [batchOpen, setBatchOpen] = useState(false);
   const [batchN, setBatchN] = useState(5);
+  // Review mode: go through pending questions one by one
+  const [reviewMode, setReviewMode] = useState(false);
   // Papers still waiting for the org's checklist: with library papers valid by
   // construction, these are exactly the uploaded PDFs not yet validated.
   const pendingCount = papers.length - validPapers.length;
@@ -780,6 +960,7 @@ function Authoring({
   const qs = exam.questions;
   const approved = qs.filter((x) => x.status === "done").length;
   const verified = qs.filter((x) => !!x.review).length;
+  const pending = qs.filter((x) => isPending(x));
 
   // What comes after writing questions, in the toolbar's corner. With no rubric
   // the next step is writing it: nothing here can be verified or approved.
@@ -793,10 +974,10 @@ function Authoring({
       : {
           label: "Ir a Evaluación",
           tip: !openExam
-            ? "04 · Evaluación. Este examen se corrige por coincidencia exacta: no hay claves que verificar ni preguntas que aprobar. Elegí los modelos y corré la evaluación."
+            ? "04 · Evaluación. Este examen se corrige por coincidencia exacta: no hay segunda lectura ni preguntas que aprobar. Elegí los modelos y corré la evaluación."
             : ready
-              ? "04 · Evaluación. El juez verificó todas las respuestas expertas y aprobaste todas: elegí los modelos y corré la evaluación."
-              : "04 · Evaluación. Cuando el juez haya verificado las respuestas expertas y hayas aprobado cada pregunta, el examen queda listo. Podés evaluar igual para probar, pero el resultado para publicar sale del examen aprobado.",
+              ? "04 · Evaluación. El juez revisó las respuestas expertas y aprobaste todas: elegí los modelos y corré la evaluación."
+              : "04 · Evaluación. Cuando el juez haya hecho la segunda lectura y hayas aprobado cada pregunta, el examen queda listo. Podés evaluar igual para probar, pero el resultado para publicar sale del examen aprobado.",
           onClick: onNext,
         },
   );
@@ -892,6 +1073,81 @@ function Authoring({
     setSearch("");
   };
 
+  // Review mode: keyboard shortcuts A/C/D for Approve/Correct/Discard
+  useEffect(() => {
+    if (!reviewMode || blocked) return;
+    const onKey = (e: KeyboardEvent) => {
+      // Don't trigger if modifier keys are held, or if typing in an input/textarea/select/contentEditable
+      if (shouldSuppressShortcut(e)) return;
+      const currentPending = pending.find((p) => p.index >= (q?.index ?? 0)) ?? pending[0];
+      if (!currentPending) return;
+
+      const key = e.key.toLowerCase();
+      if (key === "a") {
+        // Approve
+        onApprove(currentPending);
+        const nextPending = pending.find((p) => p.index > currentPending.index);
+        if (nextPending) setQIndex(nextPending.index);
+      } else if (key === "c") {
+        // Correct - just focuses the editor
+        setQIndex(currentPending.index);
+        setReviewMode(false);
+      } else if (key === "d") {
+        // Discard
+        onDelete(currentPending);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [reviewMode, blocked, pending, q, onApprove, onDelete, setQIndex]);
+
+  // Auto-advance in review mode after approval
+  const handleReviewApprove = (question: Question) => {
+    onApprove(question);
+    const nextPending = pending.find((p) => p.index > question.index);
+    if (nextPending) {
+      setQIndex(nextPending.index);
+    } else if (pending.length <= 1) {
+      // All done, exit review mode
+      setReviewMode(false);
+    }
+  };
+
+  /** Save a dissent for a question: the researcher disagrees with the judge's objection. */
+  const saveDissent = (question: Question, text: string) => {
+    const meta = [...exam.meta];
+    while (meta.length < exam.rows.length) meta.push({});
+    meta[question.index] = {
+      ...meta[question.index],
+      dissent: { text, by: author, at: new Date().toISOString() },
+    };
+    exam.updateMeta(meta);
+    pushEvent({ who: "Vos", path: `${question.num}.dissent`, change: "registraste tu desacuerdo", open: () => setQIndex(question.index) });
+  };
+
+  // If in review mode, show the review UI
+  if (reviewMode && pending.length > 0) {
+    const currentPending = pending.find((p) => p.index >= (q?.index ?? 0)) ?? pending[0];
+    return (
+      <ReviewMode
+        question={currentPending}
+        pending={pending}
+        criteria={exam.criteria ?? []}
+        papers={papers}
+        blocked={blocked}
+        author={author}
+        onApprove={() => handleReviewApprove(currentPending)}
+        onCorrect={() => {
+          setQIndex(currentPending.index);
+          setReviewMode(false);
+        }}
+        onDiscard={() => onDelete(currentPending)}
+        onDissent={saveDissent}
+        onExit={() => setReviewMode(false)}
+      />
+    );
+  }
+
   return (
     <div className="ws-aut">
       <aside className="ws-qlist" aria-label="Preguntas">
@@ -901,6 +1157,12 @@ function Authoring({
             <span>Preguntas</span>
             <span>{qs.length}</span>
           </div>
+          {pending.length > 0 && editable && !frozen && (
+            <button className="ws-review-btn" onClick={() => setReviewMode(true)}>
+              <span className="mono amber">[···]</span>
+              Revisar de a una · faltan {pending.length}
+            </button>
+          )}
           <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar pregunta…" aria-label="Buscar pregunta" spellCheck={false} />
           {editable && (
           <div role="group" aria-label="Filtrar" className="ws-pills">
@@ -1107,8 +1369,8 @@ function Authoring({
             <span className="ico amberbox">[·]</span>Nuevo lote
           </button>
           {openExam && (
-            <button className="warm" ref={tourAnchorRef("tour-ws-calidad")} onClick={() => void onQuality()} disabled={!openExam || scoring}>
-              <span className="ico amberbox">{scoring ? "[···]" : "[Q]"}</span>{scoring ? "Midiendo calidad…" : "Verificar calidad"}
+            <button className="warm" ref={tourAnchorRef("tour-ws-calidad")} onClick={() => { void onQuality(); void onReview(); }} disabled={!openExam || scoring || reviewing}>
+              <span className="ico amberbox">{scoring || reviewing ? "[···]" : "[·]"}</span>{scoring || reviewing ? "Revisando…" : "Segunda lectura"}
             </button>
           )}
         </div>
@@ -1117,12 +1379,12 @@ function Authoring({
       <div className="ws-editor">
         {openExam && qs.length > 0 && (
           <div className={`ws-keybar${ready ? " ready" : ""}`} role="status">
-            <span className="mono amber">{reviewing ? "[···]" : ready ? "[✓]" : "[·]"}</span>
+            <span className="mono amber">{reviewing || scoring ? "[···]" : ready ? "[✓]" : "[·]"}</span>
             <span className="txt">
               {criteriaCount === 0 ? (
                 <>
                   <strong>Sin criterios de evaluación.</strong> El juez no tiene con qué medir estas respuestas: escribilos
-                  o pedile al agente que los genere antes de verificar las claves.{" "}
+                  o pedile al agente que los genere antes de la segunda lectura.{" "}
                   <button className="ws-link" onClick={onCriteria}>
                     Ir a Criterios ↗
                   </button>
@@ -1133,33 +1395,33 @@ function Authoring({
                     {approved} de {qs.length} preguntas aprobadas.
                   </strong>{" "}
                   {verified === qs.length
-                    ? "El juez ya verificó todas las respuestas expertas."
-                    : `${verified} de ${qs.length} respuestas expertas verificadas por el juez.`}{" "}
-                  Verificar la clave es comprobar que la respuesta experta cumple los criterios; aprobar la pregunta sigue
+                    ? "El juez leyó todas las respuestas expertas."
+                    : `${verified} de ${qs.length} respuestas con segunda lectura.`}{" "}
+                  La segunda lectura busca objeciones a la respuesta experta; aprobar la pregunta sigue
                   siendo tu decisión.
                 </>
               )}
             </span>
             <button
               className="ws-btn-line sm"
-              onClick={onReview}
-              disabled={locked || reviewing || criteriaCount === 0}
-              title={criteriaCount === 0 ? "Sin criterios no hay con qué verificar" : undefined}
+              onClick={() => { void onQuality(); void onReview(); }}
+              disabled={locked || reviewing || scoring || criteriaCount === 0}
+              title={criteriaCount === 0 ? "Sin criterios no hay con qué revisar" : undefined}
             >
-              {reviewing ? "Verificando…" : verified ? "Volver a verificar" : "Verificar claves"}
+              {reviewing || scoring ? "Revisando…" : verified ? "Repetir segunda lectura" : "Segunda lectura"}
             </button>
           </div>
         )}
         {openExam && qs.length > 0 && exam.reviewOutdated && (
           <p className="ws-outdated" role="status">
-            Los criterios cambiaron después de la última verificación: volvé a verificar para que cada clave quede medida con los criterios de ahora.
+            Los criterios cambiaron: pedí otra segunda lectura para que cada clave quede medida con los criterios de ahora.
           </p>
         )}
         {openExam && ready && (
           <div className="ws-ready" role="status">
             <span className="mono ok">[✓]</span>
             <span>
-              <strong>Examen listo.</strong> El juez verificó las {qs.length} respuestas expertas y aprobaste todas. El siguiente paso es elegir los
+              <strong>Examen listo.</strong> El juez revisó las {qs.length} respuestas expertas y aprobaste todas. El siguiente paso es elegir los
               modelos y evaluarlos.
             </span>
           </div>
@@ -1212,7 +1474,7 @@ function Authoring({
               title="Todavía no hay preguntas"
               text={
                 noCriteria
-                  ? "Antes que las preguntas vienen los criterios: sin ellos el juez no tiene con qué medir cada respuesta, y una pregunta sin criterio que verificar no mide nada. Bajalos de tu diseño en 01 · Criterios y volvé por el primer lote. O escribí la primera pregunta vos."
+                  ? "Antes que las preguntas vienen los criterios: sin ellos el juez no tiene con qué comparar cada respuesta. Bajalos de tu diseño en 01 · Criterios y volvé por el primer lote. O escribí la primera pregunta vos."
                   : `El agente puede escribir un primer lote a partir de ${validPapers.length === 1 ? "tu paper validado" : `tus ${validPapers.length} papers validados`}, para poner a prueba los criterios de 01 · Criterios. Cada pregunta lleva su respuesta experta y la página que la respalda. O escribí la primera vos.`
               }
               onAgent={noCriteria ? onCriteria : () => onBatch(5)}
@@ -1248,9 +1510,164 @@ function Authoring({
             onReview={onReview}
             reviewing={reviewing}
             onApprove={() => onApprove(q)}
+            onDissent={(text) => saveDissent(q, text)}
             papers={papers}
           />
         )}
+      </div>
+    </div>
+  );
+}
+
+/** Review mode: focused view to go through pending questions one by one. */
+function ReviewMode({
+  question,
+  pending,
+  criteria,
+  papers,
+  blocked,
+  author,
+  onApprove,
+  onCorrect,
+  onDiscard,
+  onDissent,
+  onExit,
+}: {
+  question: Question;
+  pending: Question[];
+  criteria: Criterion[];
+  papers: Source[];
+  blocked: boolean;
+  /** The researcher's name, for recording dissent. */
+  author: string;
+  onApprove: () => void;
+  onCorrect: () => void;
+  onDiscard: () => void;
+  /** Save a dissent for this question. */
+  onDissent: (q: Question, text: string) => void;
+  onExit: () => void;
+}) {
+  const position = pending.findIndex((p) => p.index === question.index) + 1;
+  const agent = byAgent(question.meta);
+  const hasObjection = question.review && criteria.some((c) => criterionMet(question.review!, c) === false);
+  const [dissentOpen, setDissentOpen] = useState(false);
+  const [dissentText, setDissentText] = useState("");
+
+  const submitDissent = () => {
+    if (!dissentText.trim()) return;
+    onDissent(question, dissentText.trim());
+    setDissentText("");
+    setDissentOpen(false);
+  };
+
+  return (
+    <div className="ws-review">
+      <div className="ws-review-head">
+        <button className="ws-btn-line sm" onClick={onExit}>
+          ← Volver a la lista
+        </button>
+        <div className="ws-review-counter">
+          <span className="mono amber">{position}</span>
+          <span className="muted">de</span>
+          <span className="mono">{pending.length}</span>
+          <span className="label">por revisar</span>
+        </div>
+        <div className="ws-review-progress">
+          <span style={{ width: `${(position / pending.length) * 100}%` }} />
+        </div>
+      </div>
+
+      <div className="ws-review-card">
+        <div className="ws-review-status">
+          <span className="badge amber">Pendiente de tu revisión</span>
+          {question.meta.tags?.map((t) => (
+            <span key={t} className="ws-chip">{t}</span>
+          ))}
+        </div>
+
+        <h3 className="ws-review-q">{question.text}</h3>
+
+        <div className="ws-review-answer">
+          <p className="ws-eyebrow">Respuesta experta</p>
+          <p className="text">{question.answer}</p>
+        </div>
+
+        {question.meta.sources && question.meta.sources.length > 0 && (
+          <div className="ws-review-sources">
+            <p className="ws-eyebrow">Fuentes</p>
+            {question.meta.sources.map((s, i) => {
+              const cited = citation(s, papers);
+              return (
+                <span key={i} className="source">
+                  📄 {cited?.source.title ?? s}
+                  {cited?.page && ` · p. ${cited.page}`}
+                </span>
+              );
+            })}
+          </div>
+        )}
+
+        {hasObjection && (
+          <div className="ws-review-objection">
+            <p className="ws-eyebrow amber">Segunda lectura · objeción</p>
+            {criteria.map((c) => {
+              const met = question.review ? criterionMet(question.review, c) : null;
+              const why = question.review?.criteria?.[c.key]?.justification;
+              if (met !== false) return null;
+              return (
+                <p key={c.key} className="obj">
+                  <strong>Objeción:</strong> {why || `No cumple el criterio: ${c.description}`}
+                </p>
+              );
+            })}
+            {question.meta.dissent ? (
+              <p className="ws-dissent-saved">
+                <strong>No coincidís:</strong> {question.meta.dissent.text} · {question.meta.dissent.by} · {new Date(question.meta.dissent.at).toLocaleDateString("es-AR")}
+              </p>
+            ) : dissentOpen ? (
+              <div className="ws-dissent-form">
+                <textarea
+                  value={dissentText}
+                  onChange={(e) => setDissentText(e.target.value)}
+                  placeholder="¿Por qué no? Tu fundamentación queda registrada junto a la pregunta."
+                  rows={3}
+                />
+                <div className="ws-dissent-actions">
+                  <button className="ws-btn-dark sm" onClick={submitDissent} disabled={!dissentText.trim() || blocked}>
+                    Guardar
+                  </button>
+                  <button className="ws-btn-line sm" onClick={() => { setDissentOpen(false); setDissentText(""); }}>
+                    Cancelar
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button className="ws-btn-line sm" onClick={() => setDissentOpen(true)} disabled={blocked}>
+                No coincido
+              </button>
+            )}
+          </div>
+        )}
+
+        <div className="ws-review-actions">
+          <button className="ws-btn-dark" onClick={onApprove} disabled={blocked}>
+            Aprobar <span className="kbd">A</span>
+          </button>
+          <button className="ws-btn-line" onClick={onCorrect} disabled={blocked}>
+            Corregir <span className="kbd">C</span>
+          </button>
+          <button className="ws-btn-line" onClick={onDiscard} disabled={blocked}>
+            Descartar <span className="kbd">D</span>
+          </button>
+          <span className="ws-review-byline">
+            {agent ? "Escrita por tu asistente" : question.meta.by ? `Escrita por ${question.meta.by}` : "Escrita en la interfaz"}
+            {" · sin aprobar todavía"}
+          </span>
+        </div>
+
+        <p className="ws-review-hint">
+          Al aprobar, la pregunta entra al examen con tu nombre y pasás a la siguiente pendiente.
+        </p>
       </div>
     </div>
   );
@@ -1383,6 +1800,7 @@ function QuestionEditor({
   onReview,
   reviewing,
   onApprove,
+  onDissent,
   papers,
 }: {
   q: Question;
@@ -1403,6 +1821,8 @@ function QuestionEditor({
   onReview: () => void;
   reviewing: boolean;
   onApprove: () => void;
+  /** Save a dissent for this question. */
+  onDissent: (text: string) => void;
   papers: Source[];
 }) {
   const agent = byAgent(q.meta);
@@ -1413,6 +1833,9 @@ function QuestionEditor({
   // Approval comes after the grader's verification of the answer as it stands.
   const canApprove = (q.status === "progress" || q.status === "new") && !!q.review;
   const missed = q.review ? criteria.filter((c) => criterionMet(q.review!, c) === false).length : 0;
+  // Dissent form state
+  const [dissentOpen, setDissentOpen] = useState(false);
+  const [dissentText, setDissentText] = useState("");
   return (
     <div className="ws-twocol">
       {/* The question and, right below it, its answer: read one, write the other. */}
@@ -1423,7 +1846,7 @@ function QuestionEditor({
             <span key={t} className="ws-chip">{t}</span>
           ))}
           {q.status === "new" && <span className="ws-flag amber">propuesta del agente · revisala</span>}
-          {q.stale && <span className="ws-flag">editada · hay que verificarla de nuevo</span>}
+          {q.stale && <span className="ws-flag">editada · pedí otra segunda lectura</span>}
           {q.status === "done" && (
             <span className="ws-flag ok" title={q.meta.approved_at ? new Date(q.meta.approved_at).toLocaleString("es-AR") : undefined}>
               ● aprobada{q.meta.approved_by ? ` por ${q.meta.approved_by}` : ""}
@@ -1441,12 +1864,20 @@ function QuestionEditor({
           ) : (
             <div className="ws-sep ws-answer">
               <p className="ws-eyebrow">Respuesta experta</p>
-              <AutoText className="answer" value={q.answer} onChange={(v) => edit("answer", v)} label="Respuesta experta" disabled={blocked} placeholder="La respuesta contra la que el juez compara…" />
+              <AutoText className="answer" value={q.answer} onChange={(v) => edit("answer", v)} label="Respuesta experta" disabled={blocked} placeholder="La respuesta contra la que se compara al modelo…" />
             </div>
           )}
           <div className="ws-byline">
             <span className="av">{agent ? "[·]" : (writer ?? "Vos").slice(0, 1).toUpperCase()}</span>
-            <span>{agent ? "Propuesta del agente" : writer ? `Escrita por ${writer}` : "Escrita en la interfaz"}</span>
+            <span>
+              {agent ? "Escrita por tu asistente" : writer ? `Escrita por ${writer}` : "Escrita en la interfaz"}
+              {q.status === "done" && (
+                <>
+                  {" · "}aprobada{q.meta.approved_by ? ` por ${q.meta.approved_by}` : ""}
+                  {q.meta.approved_at && ` el ${new Date(q.meta.approved_at).toLocaleDateString("es-AR")}`}
+                </>
+              )}
+            </span>
           </div>
         </div>
       </div>
@@ -1461,10 +1892,10 @@ function QuestionEditor({
             <div className="ws-card ws-pad">
               <p className="ws-note">
                 Esta pregunta se corrige por coincidencia exacta: la respuesta del modelo tiene que ser el texto de la opción correcta, sin
-                criterios de evaluación ni juez. La respuesta correcta es <span className="mono">{correctOptionKey(q.options, q.answer) ?? "—"}</span>.
+                criterios de evaluación ni segunda lectura. La respuesta correcta es <span className="mono">{correctOptionKey(q.options, q.answer) ?? "—"}</span>.
               </p>
               <p className="ws-engine-line">
-                → en el motor: scoring.field_metrics.answer · casefold_strip · {total} filas en exam.jsonl
+                → {total} preguntas de opción múltiple en el examen
               </p>
             </div>
           </>
@@ -1496,25 +1927,24 @@ function QuestionEditor({
             );
           })}
           <p className="ws-engine-line">
-            → en el motor: un campo answer juzgado con {criteria.length} criterios
-            {criteria.length > 0 ? ` · pesos ${criteria.map((c) => c.weight).join(" / ")}` : ""} · {total} filas en exam.jsonl
+            → {total} preguntas abiertas · {criteria.length} criterios de evaluación
+            {criteria.length > 0 ? ` · pesos ${criteria.map((c) => c.weight).join(" / ")}` : ""}
           </p>
         </div>
 
         <div className="ws-col-head sub">
-          <span className="ws-eyebrow">Verificación de la clave</span>
+          <span className="ws-eyebrow">Segunda lectura</span>
           {q.review ? (
-            <span className={`ws-met ${missed ? "no" : "ok"}`}>{missed ? `${missed} sin cumplir` : "verificada"}</span>
+            <span className={`ws-met ${missed ? "no" : "ok"}`}>{missed ? `${missed} ${missed === 1 ? "objeción" : "objeciones"}` : "sin objeciones"}</span>
           ) : (
-            <span className="ws-met no">sin verificar</span>
+            <span className="ws-met no">pendiente</span>
           )}
         </div>
         <div className="ws-card ws-pad ws-approve">
           {q.review ? (
             <>
               <p className="ws-note">
-                El juez comparó la respuesta experta con los {criteria.length} criterios. Una clave que no los cumple hace que todos los modelos se
-                comparen contra una referencia floja.
+                El juez comparó la respuesta experta con los {criteria.length} criterios. Las objeciones indican posibles problemas con la respuesta — vos decidís si coincidís.
               </p>
               <div className="ws-approve-grid">
                 {criteria.map((c) => {
@@ -1524,16 +1954,45 @@ function QuestionEditor({
                     <div key={c.key} className={met === false ? "warm" : ""}>
                       <span className="ct">{c.description || c.key}</span>
                       <span className={`rg ${met === null ? "muted" : met ? "ok" : "fail"}`}>{met === null ? "—" : met ? "sí" : "no"}</span>
-                      {met === false && why && <span className="note">{why}</span>}
+                      {met === false && why && <span className="note"><strong>Objeción:</strong> {why}</span>}
                     </div>
                   );
                 })}
               </div>
+              {/* Dissent: the researcher disagrees with the judge's objection */}
+              {missed > 0 && (
+                q.meta.dissent ? (
+                  <p className="ws-dissent-saved">
+                    <strong>No coincidís:</strong> {q.meta.dissent.text} · {q.meta.dissent.by} · {new Date(q.meta.dissent.at).toLocaleDateString("es-AR")}
+                  </p>
+                ) : dissentOpen ? (
+                  <div className="ws-dissent-form">
+                    <textarea
+                      value={dissentText}
+                      onChange={(e) => setDissentText(e.target.value)}
+                      placeholder="¿Por qué no? Tu fundamentación queda registrada junto a la pregunta."
+                      rows={3}
+                    />
+                    <div className="ws-dissent-actions">
+                      <button className="ws-btn-dark sm" onClick={() => { onDissent(dissentText.trim()); setDissentText(""); setDissentOpen(false); }} disabled={!dissentText.trim() || blocked}>
+                        Guardar
+                      </button>
+                      <button className="ws-btn-line sm" onClick={() => { setDissentOpen(false); setDissentText(""); }}>
+                        Cancelar
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <button className="ws-btn-line sm" onClick={() => setDissentOpen(true)} disabled={blocked}>
+                    No coincido
+                  </button>
+                )
+              )}
             </>
           ) : (
             <p className="ws-note">
-              Todavía no la verificó el juez. Verificar la clave es comprobar que la respuesta experta cumple los criterios, no aprobar la pregunta:
-              la aprobación es tuya y viene después.
+              Todavía no pasó la segunda lectura. El juez busca objeciones a la respuesta experta; aprobar la pregunta sigue
+              siendo tu decisión.
             </p>
           )}
           <div className="ws-row-btns">
@@ -1543,7 +2002,7 @@ function QuestionEditor({
               </button>
             )}
             <button className="ws-btn-line sm" onClick={onReview} disabled={locked || reviewing}>
-              {reviewing ? "Verificando…" : q.review ? "Volver a verificar" : "Verificar ahora"}
+              {reviewing ? "Revisando…" : q.review ? "Repetir segunda lectura" : "Segunda lectura"}
             </button>
             {q.status === "done" && (
               <span className="ws-note ok">
@@ -1561,7 +2020,7 @@ function QuestionEditor({
         </div>
         <div className="ws-card ws-pad ws-quality">
           {q.qualityStale ? (
-            <p className="ws-note">La pregunta cambió desde la última medición: volvé a verificarla con «Verificar calidad».</p>
+            <p className="ws-note">La pregunta cambió desde la última medición: pedí otra segunda lectura.</p>
           ) : q.quality?.error ? (
             <p className="ws-note">El juez no pudo medir esta pregunta: {q.quality.error.message}</p>
           ) : q.quality ? (
@@ -1576,10 +2035,10 @@ function QuestionEditor({
                   </div>
                 );
               })}
-              <p className="ws-engine-line">→ el juez puntúa la pregunta en 4 criterios fijos · la nota informa: aprobarla sigue siendo tu decisión</p>
+              <p className="ws-engine-line">→ puntajes sobre claridad, relevancia, respaldo y calibre · informan, no deciden: aprobarla sigue siendo tu decisión</p>
             </>
           ) : (
-            <p className="ws-note">Todavía no la midió el juez. «Verificar calidad» la puntúa en {QUALITY_CRITERIA.join(", ")}.</p>
+            <p className="ws-note">La segunda lectura también evalúa la calidad de la pregunta en claridad, relevancia, respaldo y calibre.</p>
           )}
         </div>
           </>
@@ -2183,6 +2642,10 @@ function EvaluationStage({
   const results = useRunResults(bench);
   const { analysis, error: analysisError, retry: retryAnalysis } = useAnalysis(bench);
   const board = rankedRuns(results, analysis);
+  // Derived: trial run if there are unapproved questions OR any model's run is stale (different exam version).
+  // This persists across reloads by deriving from data, not storing in state.
+  const anyStale = analysis?.models.some((m) => m.stale) ?? false;
+  const trialRun = board.length > 0 && (unapproved > 0 || anyStale);
 
   // Where to go from here, in the toolbar's corner: with no rubric the next
   // step is writing it, otherwise reading what the run returned.
@@ -2334,6 +2797,17 @@ function EvaluationStage({
 
       <div className="ws-card ws-pad ws-results">
         <p className="ws-eyebrow">{board.length ? "La corrida · abrí un modelo para ver sus respuestas" : "La corrida"}</p>
+        {trialRun && (
+          <p className="ws-trial-run" role="status">
+            <span className="mono amber">[DE PRUEBA]</span>{" "}
+            Estos resultados son una prueba, no un resultado para publicar.{" "}
+            {unapproved > 0
+              ? `Faltan aprobar ${unapproved} ${unapproved === 1 ? "pregunta" : "preguntas"} para que el examen esté listo.`
+              : anyStale
+                ? "Esta corrida es de una versión anterior del examen: volvé a evaluar para un resultado válido."
+                : "Ahora el examen está aprobado: volvé a evaluar para un resultado válido."}
+          </p>
+        )}
         {evaluation.statusError && <p role="alert" className="ws-note">No pudimos leer el estado de la corrida. <button className="ws-link" onClick={() => void evaluation.reload()}>Actualizar estado</button></p>}
         {analysisError && <p role="alert" className="ws-note">No pudimos cargar los resultados. <button className="ws-link" onClick={retryAnalysis}>Reintentar análisis</button></p>}
         {evaluation.error && <div role="alert" className="ws-note"><p>{evaluation.failure?.kind === "report" && evaluation.failure.code !== "no_runs" && evaluationRecovery(evaluation.failure.code).target !== "status" ? <>No se pudo iniciar el informe. <button disabled={running} className="ws-link" onClick={() => void evaluation.startReport()}>Reintentar informe</button></> : <RecoveryAction action={evaluationRecovery(evaluation.failure?.code)} onRecover={recover} />}</p><details><summary>Detalle técnico</summary>{evaluation.error}</details></div>}
@@ -2426,7 +2900,7 @@ function AgentWindow({
   };
 
   return (
-    <section className={`ws-win ws-b${front === "B" ? " front" : ""}${instant ? " instant" : ""}`} aria-label="B · Agente">
+    <section className={`ws-win ws-b${front === "B" ? " front" : ""}${instant ? " instant" : ""}`} aria-label="Tu asistente">
       <div className="ws-b-main">
         <div className="ws-b-head">
           <span className="ws-tag b">B</span>
@@ -2574,7 +3048,7 @@ function AgentWindow({
       </div>
       <button className="ws-strip" onClick={() => onFront("B")} aria-label="Expandir el panel del agente" title="Expandir el panel del agente (⌘J)">
         <span className="d" />
-        <span className="v">B · Agente</span>
+        <span className="v">Tu asistente</span>
         {unread > 0 && <span className="ws-unread">{unread}</span>}
       </button>
     </section>
