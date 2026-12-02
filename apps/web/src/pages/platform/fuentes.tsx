@@ -70,7 +70,8 @@ export function SourcesStage({
 
   // Where the curaduría leads: writing the questions from what was picked. With
   // no rubric the papers have nothing to test, so the next step is writing it.
-  // With no sources, disable the CTA.
+  // With no sources AND no questions, disable the CTA. But if there are already
+  // questions, allow navigating to Preguntas even with 0 sources.
   useStageCta(setStageCta,
     noCriteria
       ? {
@@ -78,7 +79,7 @@ export function SourcesStage({
           tip: "Sin criterios el juez no tiene con qué medir.",
           onClick: onCriteria,
         }
-      : list.length === 0
+      : list.length === 0 && questionCount === 0
         ? {
             label: "Elegí al menos una fuente",
             tip: "El agente necesita material para escribir preguntas.",
