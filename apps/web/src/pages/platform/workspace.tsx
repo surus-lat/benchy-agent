@@ -1099,13 +1099,11 @@ function Authoring({
   // Auto-advance in review mode after approval
   const handleReviewApprove = (question: Question) => {
     onApprove(question);
-    const nextPending = pending.find((p) => p.index > question.index);
-    if (nextPending) {
-      setQIndex(nextPending.index);
-    } else if (pending.length <= 1) {
-      // All done, exit review mode
-      setReviewMode(false);
-    }
+    // The next pending one after this, wrapping to the first that is left; none left, back to the list.
+    const rest = pending.filter((p) => p.index !== question.index);
+    const nextPending = rest.find((p) => p.index > question.index) ?? rest[0];
+    if (nextPending) setQIndex(nextPending.index);
+    else setReviewMode(false);
   };
 
   /** Save a dissent for a question: the researcher disagrees with the judge's objection. */
@@ -1840,7 +1838,7 @@ function QuestionEditor({
   // judge. What it does not: touching the question, its answer, its notes.
   const blocked = locked || frozen;
   // Approval requires review; without it we first trigger review then approve on return.
-  const canApprove = (q.status === "progress" || q.status === "new");
+  const canApprove = q.status === "progress" || q.status === "new" || q.status === "attention";
   const missed = q.review ? criteria.filter((c) => criterionMet(q.review!, c) === false).length : 0;
   const passed = q.review ? criteria.length - missed : 0;
   // State for requesting review before approval: the index of the question
