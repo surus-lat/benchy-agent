@@ -1764,8 +1764,10 @@ function QuestionEditor({
   const canApprove = (q.status === "progress" || q.status === "new");
   const missed = q.review ? criteria.filter((c) => criterionMet(q.review!, c) === false).length : 0;
   const passed = q.review ? criteria.length - missed : 0;
-  // State for requesting review before approval
-  const [pendingApprove, setPendingApprove] = useState(false);
+  // State for requesting review before approval: the index of the question
+  // being approved (null when none). Storing the index ensures we approve the
+  // right question even if the user switches while the review is running.
+  const [pendingApproveIndex, setPendingApproveIndex] = useState<number | null>(null);
   // Dissent form state
   const [dissentOpen, setDissentOpen] = useState(false);
   const [dissentText, setDissentText] = useState("");
@@ -1773,7 +1775,7 @@ function QuestionEditor({
   // Handle approval: if no review yet, request it and approve when it returns
   const handleApprove = async () => {
     if (!q.review) {
-      setPendingApprove(true);
+      setPendingApproveIndex(q.index);
       await onReview();
       // After review completes, approve (component will re-render with q.review set)
     } else {
@@ -1781,21 +1783,28 @@ function QuestionEditor({
     }
   };
 
-  // If we were waiting for review and it's now done, approve
+  // If we were waiting for review and it's now done, approve the saved question
   useEffect(() => {
-    if (pendingApprove && q.review && !reviewing) {
-      setPendingApprove(false);
+    if (pendingApproveIndex !== null && q.index === pendingApproveIndex && q.review && !reviewing) {
+      setPendingApproveIndex(null);
       onApprove();
     }
-  }, [pendingApprove, q.review, reviewing, onApprove]);
+  }, [pendingApproveIndex, q.index, q.review, reviewing, onApprove]);
+
+  // Cancel pending approval when the question changes
+  useEffect(() => {
+    if (pendingApproveIndex !== null && q.index !== pendingApproveIndex) {
+      setPendingApproveIndex(null);
+    }
+  }, [pendingApproveIndex, q.index]);
 
   return (
     <div className="ws-twocol">
       {/* Action bar: always visible at the top */}
       {canApprove && !mc && (
         <div className="ws-action-bar">
-          <button className="ws-btn-dark sm" onClick={() => void handleApprove()} disabled={blocked || reviewing || pendingApprove}>
-            {reviewing || pendingApprove ? "Leyendo…" : "Aprobar"} <span className="kbd">A</span>
+          <button className="ws-btn-dark sm" onClick={() => void handleApprove()} disabled={blocked || reviewing || pendingApproveIndex !== null}>
+            {reviewing || pendingApproveIndex !== null ? "Leyendo…" : "Aprobar"} <span className="kbd">A</span>
           </button>
           <button className="ws-btn-line sm" onClick={onCriteria} disabled={blocked}>
             Corregir <span className="kbd">C</span>
