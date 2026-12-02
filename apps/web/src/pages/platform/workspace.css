@@ -220,11 +220,6 @@
 .ws-qlist-foot .ico { width: 20px; height: 20px; flex: none; display: grid; place-items: center; border-radius: 6px; }
 .ws-qlist-foot .ico.dashed { border: 1px dashed #cfc7be; color: var(--muted); }
 .ws-qlist-foot .ico.amberbox { background: var(--amber-wash); font: 500 10px var(--mono); color: var(--amber-deep); }
-
-/* Review mode button in question list */
-.ws-review-btn { width: 100%; display: flex; align-items: center; gap: 8px; border: 1px solid var(--amber-line); background: var(--amber-soft); border-radius: 10px; padding: 9px 12px; font-size: 13px; color: var(--amber-deep); text-align: left; cursor: pointer; margin-bottom: 6px; }
-.ws-review-btn:hover { background: var(--amber-wash); }
-
 /* ---- Review mode: focused view for one-by-one review ---- */
 .ws-review { flex: 1; display: flex; flex-direction: column; padding: 18px; overflow-y: auto; }
 .ws-review-head { display: flex; align-items: center; gap: 16px; margin-bottom: 18px; flex-wrap: wrap; }
@@ -833,8 +828,6 @@
 .ws-up-row .s.error { color: var(--fail); white-space: normal; }
 
 /* ---- exam ready / not yet ---- */
-.ws-ready { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--ok-line); border-radius: 12px; background: var(--ok-bg); font-size: 13.5px; line-height: 1.5; color: var(--ink-soft); animation: ws-fade 200ms ease both; }
-.ws-ready > span:nth-child(2) { flex: 1; min-width: 0; }
 .ws-eval-warn { margin: 0; padding: 10px 14px; border-top: 1px solid var(--amber-line); background: var(--amber-soft); font-size: 12.5px; line-height: 1.5; color: var(--amber-deep); }
 /* A hard stop, not a soft warning: without criteria there is nothing to grade. */
 .ws-eval-warn.stop { border-top-color: var(--fail-line); background: var(--fail-bg); color: var(--fail); }
@@ -881,7 +874,6 @@
   .ws-rev-body { padding-left: 16px; }
 }
 @media (max-width: 640px) {
-  .ws-ready { flex-wrap: wrap; }
   .ws-hard { padding-left: 14px; }
   .ws-pub-tabs { width: 100%; }
   .ws-pub-tabs button { flex: 1; }
@@ -1009,11 +1001,6 @@
 .ws-kw-row .ws-link { flex: none; }
 
 /* Verification of the expert answer, inline in Preguntas. */
-.ws-keybar { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 10px; margin-bottom: 12px; padding: 10px 12px; border: 1px solid var(--line-soft); border-radius: 12px; background: var(--paper-2); }
-.ws-keybar.ready { border-color: var(--ok-line); background: var(--ok-bg); }
-.ws-keybar .txt { flex: 1 1 18rem; min-width: 0; font-size: 12.5px; line-height: 1.5; color: var(--body); }
-.ws-keybar .txt strong { color: var(--ink); }
-.ws-keybar .ws-btn-line { flex: none; }
 .ws-approve { display: flex; flex-direction: column; gap: 8px; }
 .ws-approve-grid { display: flex; flex-direction: column; }
 .ws-approve-grid > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 10px; padding: 7px 0; border-top: 1px solid var(--line-soft); }
@@ -1034,5 +1021,4 @@
 
 @media (max-width: 640px) {
   .ws-crit-more { align-self: stretch; flex-wrap: wrap; }
-  .ws-keybar .ws-btn-line { width: 100%; }
 }

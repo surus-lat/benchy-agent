@@ -1150,12 +1150,6 @@ function Authoring({
             <span>Preguntas</span>
             <span>{qs.length}</span>
           </div>
-          {pending.length > 0 && editable && !frozen && (
-            <button className="ws-review-btn" onClick={() => setReviewMode(true)}>
-              <span className="mono amber">[···]</span>
-              Revisar de a una · faltan {pending.length}
-            </button>
-          )}
           <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar pregunta…" aria-label="Buscar pregunta" spellCheck={false} />
           {editable && (
           <div role="group" aria-label="Filtrar" className="ws-pills">
@@ -1370,54 +1364,10 @@ function Authoring({
       </aside>
 
       <div className="ws-editor">
-        {openExam && qs.length > 0 && (
-          <div className={`ws-keybar${ready ? " ready" : ""}`} role="status">
-            <span className="mono amber">{reviewing || scoring ? "[···]" : ready ? "[✓]" : "[·]"}</span>
-            <span className="txt">
-              {criteriaCount === 0 ? (
-                <>
-                  <strong>Sin criterios de evaluación.</strong> El juez no tiene con qué medir estas respuestas: escribilos
-                  o pedile al agente que los genere antes de la segunda lectura.{" "}
-                  <button className="ws-link" onClick={onCriteria}>
-                    Ir a Criterios ↗
-                  </button>
-                </>
-              ) : (
-                <>
-                  <strong>
-                    {approved} de {qs.length} preguntas aprobadas.
-                  </strong>{" "}
-                  {verified === qs.length
-                    ? "El juez leyó todas las respuestas expertas."
-                    : `${verified} de ${qs.length} respuestas con segunda lectura.`}{" "}
-                  La segunda lectura busca objeciones a la respuesta experta; aprobar la pregunta sigue
-                  siendo tu decisión.
-                </>
-              )}
-            </span>
-            <button
-              className="ws-btn-line sm"
-              onClick={() => { void onQuality(); void onReview(); }}
-              disabled={locked || reviewing || scoring || criteriaCount === 0}
-              title={criteriaCount === 0 ? "Sin criterios no hay con qué revisar" : undefined}
-            >
-              {reviewing || scoring ? "Revisando…" : verified ? "Repetir segunda lectura" : "Segunda lectura"}
-            </button>
-          </div>
-        )}
         {openExam && qs.length > 0 && exam.reviewOutdated && (
           <p className="ws-outdated" role="status">
-            Los criterios cambiaron: pedí otra segunda lectura para que cada clave quede medida con los criterios de ahora.
+            Los criterios cambiaron: pedí otra segunda lectura.
           </p>
-        )}
-        {openExam && ready && (
-          <div className="ws-ready" role="status">
-            <span className="mono ok">[✓]</span>
-            <span>
-              <strong>Examen listo.</strong> El juez revisó las {qs.length} respuestas expertas y aprobaste todas. El siguiente paso es elegir los
-              modelos y evaluarlos.
-            </span>
-          </div>
         )}
         {locked && (
           <p className="ws-locked" role="status">
