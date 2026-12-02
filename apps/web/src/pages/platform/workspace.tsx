@@ -1968,8 +1968,8 @@ function QuestionEditor({
           )}
         </div>
 
-        {/* Calidad: colapsado por defecto */}
-        <details className="ws-details">
+        {/* Calidad: colapsado por defecto. Key per question so it closes on change. */}
+        <details key={`quality-${q.index}`} className="ws-details">
           <summary className="ws-col-head sub">
             <span className="ws-eyebrow">Calidad de la pregunta</span>
             {q.quality?.score !== undefined && (
@@ -2002,8 +2002,8 @@ function QuestionEditor({
           </>
         )}
 
-        {/* Por qué: colapsado por defecto */}
-        <details className="ws-details">
+        {/* Por qué: colapsado por defecto. Key per question so it closes on change. */}
+        <details key={`why-${q.index}`} className="ws-details">
           <summary className="ws-col-head sub">
             <span className="ws-eyebrow">Por qué esta pregunta</span>
           </summary>
@@ -2012,8 +2012,8 @@ function QuestionEditor({
           </div>
         </details>
 
-        {/* Fuentes: colapsado por defecto */}
-        <details className="ws-details">
+        {/* Fuentes: colapsado por defecto. Key per question so it closes on change. */}
+        <details key={`sources-${q.index}`} className="ws-details">
           <summary className="ws-col-head sub">
             <span className="ws-eyebrow">Fuentes</span>
             {(q.meta.sources?.length ?? 0) > 0 && <span className="ws-src-count">{q.meta.sources!.length}</span>}
