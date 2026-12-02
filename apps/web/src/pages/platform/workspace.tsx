@@ -1076,7 +1076,7 @@ function Authoring({
     setSearch("");
   };
 
-  // Review mode: keyboard shortcuts A/C/D for Approve/Correct/Discard
+  // Review mode: keyboard shortcuts C for Correct (A and D handled inside ReviewMode)
   useEffect(() => {
     if (!reviewMode || blocked) return;
     const onKey = (e: KeyboardEvent) => {
@@ -1086,23 +1086,15 @@ function Authoring({
       if (!currentPending) return;
 
       const key = e.key.toLowerCase();
-      if (key === "a") {
-        // Approve
-        onApprove(currentPending);
-        const nextPending = pending.find((p) => p.index > currentPending.index);
-        if (nextPending) setQIndex(nextPending.index);
-      } else if (key === "c") {
+      if (key === "c") {
         // Correct - just focuses the editor
         setQIndex(currentPending.index);
         setReviewMode(false);
-      } else if (key === "d") {
-        // Discard
-        onDelete(currentPending);
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [reviewMode, blocked, pending, q, onApprove, onDelete, setQIndex]);
+  }, [reviewMode, blocked, pending, q, setQIndex]);
 
   // Auto-advance in review mode after approval
   const handleReviewApprove = (question: Question) => {
@@ -1139,6 +1131,8 @@ function Authoring({
         papers={papers}
         blocked={blocked}
         author={author}
+        reviewing={reviewing}
+        onReview={onReview}
         onApprove={() => handleReviewApprove(currentPending)}
         onCorrect={() => {
           setQIndex(currentPending.index);
@@ -1467,6 +1461,8 @@ function ReviewMode({
   papers,
   blocked,
   author,
+  reviewing,
+  onReview,
   onApprove,
   onCorrect,
   onDiscard,
@@ -1480,6 +1476,10 @@ function ReviewMode({
   blocked: boolean;
   /** The researcher's name, for recording dissent. */
   author: string;
+  /** The judge is running a second reading right now. */
+  reviewing: boolean;
+  /** Request a second reading from the judge. */
+  onReview: () => void;
   onApprove: () => void;
   onCorrect: () => void;
   onDiscard: () => void;
@@ -1492,6 +1492,48 @@ function ReviewMode({
   const hasObjection = question.review && criteria.some((c) => criterionMet(question.review!, c) === false);
   const [dissentOpen, setDissentOpen] = useState(false);
   const [dissentText, setDissentText] = useState("");
+  // State for requesting review before approval: the index of the question
+  // being approved (null when none). Storing the index ensures we approve the
+  // right question even if the user switches while the review is running.
+  const [pendingApproveIndex, setPendingApproveIndex] = useState<number | null>(null);
+
+  // Handle approval: if no review yet, request it and approve when it returns
+  const handleApprove = useCallback(() => {
+    if (!question.review) {
+      setPendingApproveIndex(question.index);
+      onReview();
+    } else {
+      onApprove();
+    }
+  }, [question.review, question.index, onReview, onApprove]);
+
+  // If we were waiting for review and it's now done, approve the saved question
+  useEffect(() => {
+    if (pendingApproveIndex !== null && question.index === pendingApproveIndex && question.review && !reviewing) {
+      setPendingApproveIndex(null);
+      onApprove();
+    }
+  }, [pendingApproveIndex, question.index, question.review, reviewing, onApprove]);
+
+  // Cancel pending approval when the question changes
+  useEffect(() => {
+    if (pendingApproveIndex !== null && question.index !== pendingApproveIndex) {
+      setPendingApproveIndex(null);
+    }
+  }, [pendingApproveIndex, question.index]);
+
+  // Keyboard shortcut A for Approve (respects second-reading requirement)
+  useEffect(() => {
+    if (blocked || reviewing || pendingApproveIndex !== null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (shouldSuppressShortcut(e)) return;
+      if (e.key.toLowerCase() === "a") {
+        handleApprove();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [blocked, reviewing, pendingApproveIndex, handleApprove]);
 
   const submitDissent = () => {
     if (!dissentText.trim()) return;
@@ -1590,8 +1632,8 @@ function ReviewMode({
         )}
 
         <div className="ws-review-actions">
-          <button className="ws-btn-dark" onClick={onApprove} disabled={blocked}>
-            Aprobar <span className="kbd">A</span>
+          <button className="ws-btn-dark" onClick={handleApprove} disabled={blocked || reviewing || pendingApproveIndex !== null}>
+            {reviewing || pendingApproveIndex !== null ? "Leyendo…" : "Aprobar"} <span className="kbd">A</span>
           </button>
           <button className="ws-btn-line" onClick={onCorrect} disabled={blocked}>
             Corregir <span className="kbd">C</span>
