@@ -786,13 +786,23 @@ function StagesNav({
         const momentActive = moment.stages.includes(currentStage);
         const momentDone = moment.stages.every((s) => stageStates[s] === "done");
         const isExpanded = momentActive || expanded === moment.id;
+        const toggle = () => {
+          if (!momentActive) setExpanded(expanded === moment.id ? null : moment.id);
+        };
         return (
           <div
             key={moment.id}
+            role="button"
+            tabIndex={momentActive ? -1 : 0}
+            aria-expanded={isExpanded}
             className={`ws-moment${momentActive ? " on" : ""}${momentDone ? " done" : ""}${isExpanded ? " expanded" : ""}`}
             onClick={(e) => {
-              if (!momentActive && e.target === e.currentTarget) {
-                setExpanded(expanded === moment.id ? null : moment.id);
+              if (e.target === e.currentTarget) toggle();
+            }}
+            onKeyDown={(e) => {
+              if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+                e.preventDefault();
+                toggle();
               }
             }}
           >
