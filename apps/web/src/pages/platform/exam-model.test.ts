@@ -4,6 +4,7 @@ import {
   correctOptionKey,
   criterionMet,
   criteriaEntryStep,
+  deriveQuestionsCta,
   designComplete,
   designKeywords,
   groupsOf,
@@ -641,5 +642,60 @@ describe("shouldSuppressShortcut", () => {
 
   it("handles null target gracefully", () => {
     expect(shouldSuppressShortcut(mockEvent({ target: null }))).toBe(false);
+  });
+});
+
+describe("deriveQuestionsCta", () => {
+  const mockQuestion = (overrides: Partial<import("./exam-model").Question> = {}): import("./exam-model").Question => ({
+    index: 0,
+    num: "01",
+    text: "¿Qué es X?",
+    answer: "X es Y",
+    options: null,
+    meta: {},
+    status: "progress",
+    review: null,
+    stale: false,
+    quality: null,
+    qualityStale: false,
+    ...overrides,
+  });
+
+  it("returns go-criteria when no criteria", () => {
+    const result = deriveQuestionsCta({ hasCriteria: false, questions: [], isOpenExam: true });
+    expect(result).toEqual({ action: "go-criteria" });
+  });
+
+  it("returns second-reading when open exam has questions without review", () => {
+    const qs = [mockQuestion({ text: "¿X?", answer: "Y", review: null })];
+    const result = deriveQuestionsCta({ hasCriteria: true, questions: qs, isOpenExam: true });
+    expect(result).toEqual({ action: "second-reading" });
+  });
+
+  it("skips second-reading for closed exams", () => {
+    const qs = [mockQuestion({ text: "¿X?", answer: "Y", review: null, status: "progress" })];
+    const result = deriveQuestionsCta({ hasCriteria: true, questions: qs, isOpenExam: false });
+    expect(result).toEqual({ action: "review-pending", pending: 1, total: 1 });
+  });
+
+  it("returns review-pending when there are pending questions (after review)", () => {
+    const qs = [
+      mockQuestion({ status: "done", review: {} as any }),
+      mockQuestion({ status: "progress", review: {} as any }),
+      mockQuestion({ status: "new", review: {} as any }),
+    ];
+    const result = deriveQuestionsCta({ hasCriteria: true, questions: qs, isOpenExam: true });
+    expect(result).toEqual({ action: "review-pending", pending: 2, total: 3 });
+  });
+
+  it("returns go-evaluation when all approved", () => {
+    const qs = [mockQuestion({ status: "done" }), mockQuestion({ status: "done" })];
+    const result = deriveQuestionsCta({ hasCriteria: true, questions: qs, isOpenExam: true });
+    expect(result).toEqual({ action: "go-evaluation" });
+  });
+
+  it("returns go-evaluation when no questions", () => {
+    const result = deriveQuestionsCta({ hasCriteria: true, questions: [], isOpenExam: true });
+    expect(result).toEqual({ action: "go-evaluation" });
   });
 });

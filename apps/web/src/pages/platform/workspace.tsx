@@ -11,6 +11,7 @@ import {
   byAgent,
   correctOptionKey,
   criterionMet,
+  deriveQuestionsCta,
   groupsOf,
   hasIssue,
   isMultipleChoiceExam,
@@ -508,18 +509,25 @@ export default function Workspace({ slug, stage: stageParam }: { slug: string; s
               </span>
               <span className="ws-saved">{savedLabel(exam.save, exam.savedAt)}</span>
               {cta && (
-                // aria-disabled instead of disabled: a blocked step still has to
-                // be readable, and a disabled button shows no tooltip.
-                <button
-                  className={`ws-btn-dark sm ws-cta${cta.disabled ? " off" : ""}`}
-                  aria-disabled={cta.disabled || undefined}
-                  title={cta.tip}
-                  onClick={() => {
-                    if (!cta.disabled) cta.onClick();
-                  }}
-                >
-                  {cta.label} <span className="amber">→</span>
-                </button>
+                <>
+                  <button
+                    className={`ws-btn-dark sm ws-cta${cta.disabled ? " off" : ""}`}
+                    aria-disabled={cta.disabled || undefined}
+                    title={cta.tip}
+                    onClick={() => {
+                      if (!cta.disabled) cta.onClick();
+                    }}
+                  >
+                    {cta.label}
+                    {cta.progress && <span className="mono muted"> {cta.progress}</span>}
+                    <span className="amber">→</span>
+                  </button>
+                  {cta.secondary && (
+                    <button className="ws-link sm" onClick={cta.secondary.onClick}>
+                      {cta.secondary.label}
+                    </button>
+                  )}
+                </>
               )}
             </div>
           </div>
@@ -927,25 +935,45 @@ function Authoring({
   const verified = qs.filter((x) => !!x.review).length;
   const pending = qs.filter((x) => isPending(x));
 
-  // What comes after writing questions, in the toolbar's corner. With no rubric
-  // the next step is writing it: nothing here can be verified or approved.
-  useStageCta(setStageCta,
-    noCriteria
-      ? {
-          label: "Ir a Criterios",
-          tip: "01 · Criterios. Sin criterios el juez no tiene con qué medir estas respuestas: escribilos o pedile al agente que los baje de tu diseño antes de evaluar.",
-          onClick: onCriteria,
-        }
-      : {
-          label: "Ir a Evaluación",
-          tip: !openExam
-            ? "04 · Evaluación. Este examen se corrige por coincidencia exacta: no hay segunda lectura ni preguntas que aprobar. Elegí los modelos y corré la evaluación."
-            : ready
-              ? "04 · Evaluación. El juez revisó las respuestas expertas y aprobaste todas: elegí los modelos y corré la evaluación."
-              : "04 · Evaluación. Cuando el juez haya hecho la segunda lectura y hayas aprobado cada pregunta, el examen queda listo. Podés evaluar igual para probar, pero el resultado para publicar sale del examen aprobado.",
-          onClick: onNext,
+  // CTA derivado del estado actual
+  const ctaState = deriveQuestionsCta({ hasCriteria: !noCriteria, questions: qs, isOpenExam: openExam });
+  const stageCta: StageCta = useMemo(() => {
+    if (ctaState.action === "go-criteria") {
+      return {
+        label: "Ir a Criterios",
+        tip: "Sin criterios el juez no tiene con qué medir estas respuestas.",
+        onClick: onCriteria,
+      };
+    }
+    if (ctaState.action === "second-reading") {
+      return {
+        label: "Segunda lectura",
+        tip: "El juez mide la calidad de cada pregunta y verifica cada respuesta experta contra la rúbrica.",
+        onClick: async () => {
+          await onQuality();
+          await onReview();
         },
-  );
+      };
+    }
+    if (ctaState.action === "review-pending") {
+      return {
+        label: "Revisar pendientes",
+        tip: "Revisá las preguntas que aún no aprobaste.",
+        progress: `${approved}/${ctaState.total}`,
+        secondary: { label: "probar igual", onClick: onNext },
+        onClick: () => setReviewMode(true),
+      };
+    }
+    return {
+      label: "Ir a Evaluación",
+      tip: ready
+        ? "El juez revisó las respuestas expertas y aprobaste todas."
+        : "Podés evaluar para probar, pero el resultado para publicar sale del examen aprobado.",
+      secondary: ready ? undefined : { label: "probar igual", onClick: onNext },
+      onClick: onNext,
+    };
+  }, [ctaState, onCriteria, onQuality, onReview, onNext, approved, ready]);
+  useStageCta(setStageCta, stageCta);
 
   const term = search.trim().toLowerCase();
   const visible = qs.filter(
