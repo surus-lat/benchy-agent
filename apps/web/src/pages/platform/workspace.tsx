@@ -1145,27 +1145,18 @@ function Authoring({
     <div className="ws-aut">
       <aside className="ws-qlist" aria-label="Preguntas">
         <div className="ws-qlist-head">
-          <p className="ws-eyebrow">03 · Preguntas · {benchTitle}</p>
           <div className="ws-eyebrow-row">
             <span>Preguntas</span>
             <span>{qs.length}</span>
           </div>
-          <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar pregunta…" aria-label="Buscar pregunta" spellCheck={false} />
-          {editable && (
-          <div role="group" aria-label="Filtrar" className="ws-pills">
-            {(
-              [
-                ["all", "Todas", qs.length],
-                ["pend", "Por revisar", qs.filter(isPending).length],
-                ["issues", "Con problemas", qs.filter(hasIssue).length],
-              ] as const
-            ).map(([k, label, n]) => (
-              <button key={k} className={filter === k ? "on" : ""} onClick={() => setFilter(k)}>
-                {label}
-                <span className="c">{n}</span>
-              </button>
-            ))}
-          </div>
+          {editable && pending.length > 0 && (
+            <label className="ws-toggle">
+              <input type="checkbox" checked={filter === "pend"} onChange={(e) => setFilter(e.target.checked ? "pend" : "all")} />
+              <span>solo pendientes</span>
+            </label>
+          )}
+          {qs.length > 15 && (
+            <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar pregunta…" aria-label="Buscar pregunta" spellCheck={false} />
           )}
         </div>
         <div className="ws-qlist-body" ref={listRef}>
@@ -1336,30 +1327,26 @@ function Authoring({
           </div>
         )}
         <div className="ws-qlist-foot">
-          {openExam && mcExam ? (
-            // A mixed exam asks which kind the new question is; a single-kind exam
-            // adds its only shape without asking.
-            <>
-              <button onClick={() => addQuestion(false)} disabled={blocked || !editable}>
-                <span className="ico dashed">+</span>Abierta
+          <ContextMenu>
+            <ContextMenuTrigger asChild>
+              <button disabled={blocked || !editable}>
+                <span className="ico dashed">+</span>
               </button>
-              <button onClick={() => addQuestion(true)} disabled={blocked || !editable}>
-                <span className="ico dashed">+</span>Opción múltiple
-              </button>
-            </>
-          ) : (
-            <button onClick={() => addQuestion(mcExam)} disabled={blocked || !editable}>
-              <span className="ico dashed">+</span>Pregunta
-            </button>
-          )}
-          <button className="warm" onClick={() => setBatchOpen((o) => !o)} disabled={!editable || frozen}>
-            <span className="ico amberbox">[·]</span>Nuevo lote
-          </button>
-          {openExam && (
-            <button className="warm" ref={tourAnchorRef("tour-ws-calidad")} onClick={() => { void onQuality(); void onReview(); }} disabled={!openExam || scoring || reviewing}>
-              <span className="ico amberbox">{scoring || reviewing ? "[···]" : "[·]"}</span>{scoring || reviewing ? "Revisando…" : "Segunda lectura"}
-            </button>
-          )}
+            </ContextMenuTrigger>
+            <ContextMenuContent>
+              {openExam && mcExam ? (
+                <>
+                  <ContextMenuItem onSelect={() => addQuestion(false)}>Pregunta abierta</ContextMenuItem>
+                  <ContextMenuItem onSelect={() => addQuestion(true)}>Opción múltiple</ContextMenuItem>
+                </>
+              ) : (
+                <ContextMenuItem onSelect={() => addQuestion(mcExam)}>Pregunta</ContextMenuItem>
+              )}
+              <ContextMenuItem disabled={!editable || frozen} onSelect={() => setBatchOpen(true)}>
+                Nuevo lote
+              </ContextMenuItem>
+            </ContextMenuContent>
+          </ContextMenu>
         </div>
       </aside>
 
