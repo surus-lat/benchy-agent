@@ -1808,23 +1808,18 @@ function QuestionEditor({
     }
   }, [pendingApproveIndex, q.index]);
 
-  // Keyboard shortcuts A/C/D in the editor (same guards as ReviewMode)
+  // Keyboard shortcut A in the editor for Approve
   useEffect(() => {
     if (mc || blocked || !canApprove) return;
     const onKey = (e: KeyboardEvent) => {
       if (shouldSuppressShortcut(e)) return;
-      const key = e.key.toLowerCase();
-      if (key === "a") {
+      if (e.key.toLowerCase() === "a") {
         void handleApprove();
-      } else if (key === "c") {
-        onCriteria();
-      } else if (key === "d") {
-        onDelete();
       }
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [mc, blocked, canApprove, handleApprove, onCriteria, onDelete]);
+  }, [mc, blocked, canApprove, handleApprove]);
 
   return (
     <div className="ws-twocol">
@@ -1833,12 +1828,6 @@ function QuestionEditor({
         <div className="ws-action-bar">
           <button className="ws-btn-dark sm" onClick={() => void handleApprove()} disabled={blocked || reviewing || pendingApproveIndex !== null}>
             {reviewing || pendingApproveIndex !== null ? "Leyendo…" : "Aprobar"} <span className="kbd">A</span>
-          </button>
-          <button className="ws-btn-line sm" onClick={onCriteria} disabled={blocked}>
-            Corregir <span className="kbd">C</span>
-          </button>
-          <button className="ws-btn-line sm" onClick={onDelete} disabled={blocked}>
-            Descartar <span className="kbd">D</span>
           </button>
         </div>
       )}
