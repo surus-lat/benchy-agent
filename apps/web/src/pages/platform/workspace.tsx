@@ -936,7 +936,7 @@ function Authoring({
   const pending = qs.filter((x) => isPending(x));
 
   // CTA derivado del estado actual
-  const ctaState = deriveQuestionsCta({ hasCriteria: !noCriteria, questions: qs, isOpenExam: openExam });
+  const ctaState = deriveQuestionsCta({ hasCriteria: !noCriteria, questions: qs, isOpenExam: openExam, reviewOutdated: exam.reviewOutdated });
   const stageCta: StageCta = useMemo(() => {
     if (ctaState.action === "go-criteria") {
       return {

@@ -698,4 +698,19 @@ describe("deriveQuestionsCta", () => {
     const result = deriveQuestionsCta({ hasCriteria: true, questions: [], isOpenExam: true });
     expect(result).toEqual({ action: "go-evaluation" });
   });
+
+  it("returns second-reading when reviewOutdated is true", () => {
+    const qs = [mockQuestion({ status: "done", review: {} as any })];
+    const result = deriveQuestionsCta({ hasCriteria: true, questions: qs, isOpenExam: true, reviewOutdated: true });
+    expect(result).toEqual({ action: "second-reading" });
+  });
+
+  it("returns second-reading when any question is stale", () => {
+    const qs = [
+      mockQuestion({ status: "done", review: {} as any, stale: false }),
+      mockQuestion({ status: "done", review: {} as any, stale: true }),
+    ];
+    const result = deriveQuestionsCta({ hasCriteria: true, questions: qs, isOpenExam: true });
+    expect(result).toEqual({ action: "second-reading" });
+  });
 });

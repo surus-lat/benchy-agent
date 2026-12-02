@@ -602,19 +602,24 @@ export function deriveQuestionsCta(params: {
   hasCriteria: boolean;
   questions: Question[];
   isOpenExam: boolean;
+  /** The rubric changed since the last review: the whole review is outdated. */
+  reviewOutdated?: boolean;
 }): QuestionsStageCta {
-  const { hasCriteria, questions, isOpenExam } = params;
+  const { hasCriteria, questions, isOpenExam, reviewOutdated } = params;
 
   // sin criterios → "Ir a Criterios"
   if (!hasCriteria) return { action: "go-criteria" };
 
   // examen abierto con respuestas sin segunda lectura → "Segunda lectura"
   // (solo cuenta preguntas que no están aprobadas)
-  if (
+  // Also trigger when reviewOutdated (the rubric changed) or any question is stale
+  const needsReview =
     isOpenExam &&
     questions.length > 0 &&
-    questions.some((q) => q.status !== "done" && q.review === null && q.text.trim() && q.answer.trim())
-  ) {
+    (reviewOutdated ||
+      questions.some((q) => q.stale) ||
+      questions.some((q) => q.status !== "done" && q.review === null && q.text.trim() && q.answer.trim()));
+  if (needsReview) {
     return { action: "second-reading" };
   }
 
