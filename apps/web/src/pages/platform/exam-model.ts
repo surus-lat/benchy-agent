@@ -585,3 +585,50 @@ export function shouldSuppressShortcut(e: {
 
   return false;
 }
+
+// ---- CTA derivation for Preguntas stage ----------------------------------------
+
+export type QuestionsStageCta =
+  | { action: "go-criteria" }
+  | { action: "second-reading" }
+  | { action: "review-pending"; pending: number; total: number }
+  | { action: "go-evaluation" };
+
+/**
+ * Derives the main CTA for the Preguntas stage from the current state.
+ * Pure function for testing.
+ */
+export function deriveQuestionsCta(params: {
+  hasCriteria: boolean;
+  questions: Question[];
+  isOpenExam: boolean;
+  /** The rubric changed since the last review: the whole review is outdated. */
+  reviewOutdated?: boolean;
+}): QuestionsStageCta {
+  const { hasCriteria, questions, isOpenExam, reviewOutdated } = params;
+
+  // sin criterios → "Ir a Criterios"
+  if (!hasCriteria) return { action: "go-criteria" };
+
+  // examen abierto con respuestas sin segunda lectura → "Segunda lectura"
+  // (solo cuenta preguntas que no están aprobadas)
+  // Also trigger when reviewOutdated (the rubric changed) or any question is stale
+  const needsReview =
+    isOpenExam &&
+    questions.length > 0 &&
+    (reviewOutdated ||
+      questions.some((q) => q.stale) ||
+      questions.some((q) => q.status !== "done" && q.review === null && q.text.trim() && q.answer.trim()));
+  if (needsReview) {
+    return { action: "second-reading" };
+  }
+
+  // hay pendientes de aprobar → "Revisar N pendientes"
+  const pending = questions.filter(isPending);
+  if (pending.length > 0) {
+    return { action: "review-pending", pending: pending.length, total: questions.length };
+  }
+
+  // todo aprobado (ready) o examen cerrado sin aprobación → "Ir a Evaluación"
+  return { action: "go-evaluation" };
+}

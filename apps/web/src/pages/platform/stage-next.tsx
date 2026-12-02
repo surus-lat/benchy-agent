@@ -13,6 +13,10 @@ export type StageCta = {
   tip: string;
   /** True while the next step is blocked: the button stays put, and says why. */
   disabled?: boolean;
+  /** Progress indicator to show within the button (e.g., "5/12"). */
+  progress?: string;
+  /** Secondary link next to the button. */
+  secondary?: { label: string; onClick: () => void };
   onClick: () => void;
 };
 
@@ -25,9 +29,17 @@ export type StageCta = {
 export function useStageCta(publish: (cta: StageCta | null) => void, cta: StageCta) {
   const current = useRef(cta);
   current.current = cta;
-  const { label, tip, disabled } = cta;
+  const { label, tip, disabled, progress, secondary } = cta;
+  const secondaryLabel = secondary?.label;
   useEffect(() => {
-    publish({ label, tip, disabled, onClick: () => current.current.onClick() });
+    publish({
+      label,
+      tip,
+      disabled,
+      progress,
+      secondary: secondary ? { label: secondary.label, onClick: () => current.current.secondary!.onClick() } : undefined,
+      onClick: () => current.current.onClick(),
+    });
     return () => publish(null);
-  }, [publish, label, tip, disabled]);
+  }, [publish, label, tip, disabled, progress, secondaryLabel]);
 }
