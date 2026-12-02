@@ -1760,14 +1760,51 @@ function QuestionEditor({
   // What a published benchmark still allows: verifying the answer with the
   // judge. What it does not: touching the question, its answer, its notes.
   const blocked = locked || frozen;
-  // Approval comes after the grader's verification of the answer as it stands.
-  const canApprove = (q.status === "progress" || q.status === "new") && !!q.review;
+  // Approval requires review; without it we first trigger review then approve on return.
+  const canApprove = (q.status === "progress" || q.status === "new");
   const missed = q.review ? criteria.filter((c) => criterionMet(q.review!, c) === false).length : 0;
+  const passed = q.review ? criteria.length - missed : 0;
+  // State for requesting review before approval
+  const [pendingApprove, setPendingApprove] = useState(false);
   // Dissent form state
   const [dissentOpen, setDissentOpen] = useState(false);
   const [dissentText, setDissentText] = useState("");
+
+  // Handle approval: if no review yet, request it and approve when it returns
+  const handleApprove = async () => {
+    if (!q.review) {
+      setPendingApprove(true);
+      await onReview();
+      // After review completes, approve (component will re-render with q.review set)
+    } else {
+      onApprove();
+    }
+  };
+
+  // If we were waiting for review and it's now done, approve
+  useEffect(() => {
+    if (pendingApprove && q.review && !reviewing) {
+      setPendingApprove(false);
+      onApprove();
+    }
+  }, [pendingApprove, q.review, reviewing, onApprove]);
+
   return (
     <div className="ws-twocol">
+      {/* Action bar: always visible at the top */}
+      {canApprove && !mc && (
+        <div className="ws-action-bar">
+          <button className="ws-btn-dark sm" onClick={() => void handleApprove()} disabled={blocked || reviewing || pendingApprove}>
+            {reviewing || pendingApprove ? "Leyendo…" : "Aprobar"} <span className="kbd">A</span>
+          </button>
+          <button className="ws-btn-line sm" onClick={onCriteria} disabled={blocked}>
+            Corregir <span className="kbd">C</span>
+          </button>
+          <button className="ws-btn-line sm" onClick={onDelete} disabled={blocked}>
+            Descartar <span className="kbd">D</span>
+          </button>
+        </div>
+      )}
       {/* The question and, right below it, its answer: read one, write the other. */}
       <div className="ws-col">
         <div className="ws-col-head">
@@ -1831,64 +1868,31 @@ function QuestionEditor({
           </>
         ) : (
           <>
+        {/* Segunda lectura: solo objeciones, los que pasan van resumidos */}
         <div className="ws-col-head">
-          <span className="ws-eyebrow">Criterios</span>
-          <button className="ws-link push" onClick={onCriteria}>
-            {criteria.length === 0
-              ? "sin criterios · escribir en 01 Criterios ↗"
-              : `${criteria.length} ${criteria.length === 1 ? "criterio" : "criterios"} · editar en 01 Criterios ↗`}
-          </button>
-        </div>
-        <div className="ws-card ws-pad ws-rubric-mini">
-          {criteria.length === 0 && (
-            <p className="ws-note fail">Sin criterios el juez no tiene con qué medir: escribilos en 01 · Criterios.</p>
-          )}
-          {criteria.map((c) => {
-            const met = q.review ? criterionMet(q.review, c) : null;
-            return (
-              <div key={c.key} className="ws-crit">
-                <span className="t">{c.description || c.key}</span>
-                {met !== null && <span className={`ws-met ${met ? "ok" : "no"}`}>{met ? "sí" : "no"}</span>}
-                <span className="w" title={`Importancia ${c.weight} de 5`}>
-                  <Pips w={c.weight} />
-                  <span className="s">{shareOf(c, criteria)}</span>
-                </span>
-              </div>
-            );
-          })}
-          <p className="ws-engine-line">
-            → {total} preguntas abiertas · {criteria.length} criterios de evaluación
-            {criteria.length > 0 ? ` · pesos ${criteria.map((c) => c.weight).join(" / ")}` : ""}
-          </p>
-        </div>
-
-        <div className="ws-col-head sub">
           <span className="ws-eyebrow">Segunda lectura</span>
           {q.review ? (
             <span className={`ws-met ${missed ? "no" : "ok"}`}>{missed ? `${missed} ${missed === 1 ? "objeción" : "objeciones"}` : "sin objeciones"}</span>
           ) : (
             <span className="ws-met no">pendiente</span>
           )}
+          <button className="ws-link push" onClick={onCriteria}>
+            {criteria.length} {criteria.length === 1 ? "criterio" : "criterios"} ↗
+          </button>
         </div>
         <div className="ws-card ws-pad ws-approve">
           {q.review ? (
             <>
-              <p className="ws-note">
-                El juez comparó la respuesta experta con los {criteria.length} criterios. Las objeciones indican posibles problemas con la respuesta — vos decidís si coincidís.
-              </p>
-              <div className="ws-approve-grid">
-                {criteria.map((c) => {
-                  const met = criterionMet(q.review!, c);
-                  const why = q.review!.criteria?.[c.key]?.justification;
-                  return (
-                    <div key={c.key} className={met === false ? "warm" : ""}>
-                      <span className="ct">{c.description || c.key}</span>
-                      <span className={`rg ${met === null ? "muted" : met ? "ok" : "fail"}`}>{met === null ? "—" : met ? "sí" : "no"}</span>
-                      {met === false && why && <span className="note"><strong>Objeción:</strong> {why}</span>}
-                    </div>
-                  );
-                })}
-              </div>
+              {passed > 0 && <p className="ws-pass-line">{passed} de {criteria.length} sin objeción</p>}
+              {criteria.filter((c) => criterionMet(q.review!, c) === false).map((c) => {
+                const why = q.review!.criteria?.[c.key]?.justification;
+                return (
+                  <div key={c.key} className="ws-objection">
+                    <span className="ct">{c.description || c.key}</span>
+                    {why && <span className="note">{why}</span>}
+                  </div>
+                );
+              })}
               {/* Dissent: the researcher disagrees with the judge's objection */}
               {missed > 0 && (
                 q.meta.dissent ? (
@@ -1900,8 +1904,8 @@ function QuestionEditor({
                     <textarea
                       value={dissentText}
                       onChange={(e) => setDissentText(e.target.value)}
-                      placeholder="¿Por qué no? Tu fundamentación queda registrada junto a la pregunta."
-                      rows={3}
+                      placeholder="¿Por qué no?"
+                      rows={2}
                     />
                     <div className="ws-dissent-actions">
                       <button className="ws-btn-dark sm" onClick={() => { onDissent(dissentText.trim()); setDissentText(""); setDissentOpen(false); }} disabled={!dissentText.trim() || blocked}>
@@ -1920,75 +1924,67 @@ function QuestionEditor({
               )}
             </>
           ) : (
-            <p className="ws-note">
-              Todavía no pasó la segunda lectura. El juez busca objeciones a la respuesta experta; aprobar la pregunta sigue
-              siendo tu decisión.
-            </p>
+            <p className="ws-note muted">Pendiente</p>
           )}
-          <div className="ws-row-btns">
-            {canApprove && (
-              <button className="ws-btn-dark sm" onClick={onApprove} disabled={blocked}>
-                Aprobar pregunta
-              </button>
-            )}
-            <button className="ws-btn-line sm" onClick={onReview} disabled={locked || reviewing}>
-              {reviewing ? "Revisando…" : q.review ? "Repetir segunda lectura" : "Segunda lectura"}
-            </button>
-            {q.status === "done" && (
-              <span className="ws-note ok">
-                ● Aprobada{q.meta.approved_by ? ` por ${q.meta.approved_by}` : ""}
-              </span>
-            )}
-          </div>
+          {q.status === "done" && (
+            <p className="ws-note ok">● Aprobada{q.meta.approved_by ? ` por ${q.meta.approved_by}` : ""}</p>
+          )}
         </div>
 
-        <div className="ws-col-head sub">
-          <span className="ws-eyebrow">Calidad de la pregunta</span>
-          {q.quality?.score !== undefined && (
-            <span className={`ws-qscore${(q.quality.missed?.length ?? 0) > 0 ? " amber" : " ok"}`}>Q{trimScore(q.quality.score)}</span>
-          )}
-        </div>
-        <div className="ws-card ws-pad ws-quality">
-          {q.qualityStale ? (
-            <p className="ws-note">La pregunta cambió desde la última medición: pedí otra segunda lectura.</p>
-          ) : q.quality?.error ? (
-            <p className="ws-note">El juez no pudo medir esta pregunta: {q.quality.error.message}</p>
-          ) : q.quality ? (
-            <>
-              {/* An older quality.json carries the four criteria it was
-                  scored with; the fifth row would read as an empty one. */}
-              {qualityNames(q.quality).map((name) => {
-                const c = q.quality!.criteria?.[name];
-                return (
-                  <div key={name} className="ws-qcrit">
-                    <span className="t">{name}</span>
-                    {c && <span className={`ws-met ${c.grade > 0 ? "ok" : "no"}`}>{c.grade > 0 ? "sí" : "no"}</span>}
-                    {c && <p className="ws-qjust">{c.justification}</p>}
-                  </div>
-                );
-              })}
-              <p className="ws-engine-line">→ puntajes sobre {qualityNames(q.quality).join(", ")} · informan, no deciden: aprobarla sigue siendo tu decisión</p>
-            </>
-          ) : (
-            <p className="ws-note">La segunda lectura también evalúa la calidad de la pregunta en claridad, relevancia, respaldo, calibre y discriminación.</p>
-          )}
-        </div>
+        {/* Calidad: colapsado por defecto */}
+        <details className="ws-details">
+          <summary className="ws-col-head sub">
+            <span className="ws-eyebrow">Calidad de la pregunta</span>
+            {q.quality?.score !== undefined && (
+              <span className={`ws-qscore${(q.quality.missed?.length ?? 0) > 0 ? " amber" : " ok"}`}>Q{trimScore(q.quality.score)}</span>
+            )}
+          </summary>
+          <div className="ws-card ws-pad ws-quality">
+            {q.qualityStale ? (
+              <p className="ws-note">Cambió: pedí otra segunda lectura.</p>
+            ) : q.quality?.error ? (
+              <p className="ws-note">Error: {q.quality.error.message}</p>
+            ) : q.quality ? (
+              <>
+                {qualityNames(q.quality).map((name) => {
+                  const c = q.quality!.criteria?.[name];
+                  return (
+                    <div key={name} className="ws-qcrit">
+                      <span className="t">{name}</span>
+                      {c && <span className={`ws-met ${c.grade > 0 ? "ok" : "no"}`}>{c.grade > 0 ? "sí" : "no"}</span>}
+                      {c && <p className="ws-qjust">{c.justification}</p>}
+                    </div>
+                  );
+                })}
+              </>
+            ) : (
+              <p className="ws-note muted">Después de la segunda lectura</p>
+            )}
+          </div>
+        </details>
           </>
         )}
 
-        <div className="ws-col-head sub">
-          <span className="ws-eyebrow">Por qué esta pregunta</span>
-        </div>
-        <div className="ws-card ws-pad">
-          <AutoText className="soft" value={q.meta.why ?? ""} onChange={(v) => edit("why", v)} label="Por qué esta pregunta" disabled={blocked} placeholder="Qué error de los modelos busca exponer…" />
-        </div>
+        {/* Por qué: colapsado por defecto */}
+        <details className="ws-details">
+          <summary className="ws-col-head sub">
+            <span className="ws-eyebrow">Por qué esta pregunta</span>
+          </summary>
+          <div className="ws-card ws-pad">
+            <AutoText className="soft" value={q.meta.why ?? ""} onChange={(v) => edit("why", v)} label="Por qué esta pregunta" disabled={blocked} placeholder="Qué error busca exponer…" />
+          </div>
+        </details>
 
-        <div className="ws-col-head sub">
-          <span className="ws-eyebrow">Fuentes</span>
-        </div>
-        <div className="ws-card ws-pad">
-          <SourcesEditor sources={q.meta.sources ?? []} papers={papers} locked={blocked} onChange={setSources} />
-        </div>
+        {/* Fuentes: colapsado por defecto */}
+        <details className="ws-details">
+          <summary className="ws-col-head sub">
+            <span className="ws-eyebrow">Fuentes</span>
+            {(q.meta.sources?.length ?? 0) > 0 && <span className="ws-src-count">{q.meta.sources!.length}</span>}
+          </summary>
+          <div className="ws-card ws-pad">
+            <SourcesEditor sources={q.meta.sources ?? []} papers={papers} locked={blocked} onChange={setSources} />
+          </div>
+        </details>
       </div>
     </div>
   );

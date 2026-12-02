@@ -1014,6 +1014,29 @@
 .ws-approve .ws-row-btns { align-items: center; }
 .ws-approve .ws-note.ok { margin: 0; font-size: 12.5px; }
 
+/* B4: Action bar always visible at top */
+.ws-action-bar { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; padding: 8px 12px; border: 1px solid var(--line-soft); border-radius: 10px; background: var(--paper-2); }
+.ws-action-bar .kbd { font: 700 10px var(--mono); border: 1px solid; border-bottom-width: 2px; border-radius: 4px; padding: 1px 5px; margin-left: 6px; }
+.ws-action-bar .ws-btn-dark .kbd { border-color: rgba(255,255,255,.4); background: transparent; color: #eafff5; }
+.ws-action-bar .ws-btn-line .kbd { border-color: var(--line-strong); background: var(--paper-2); color: var(--muted); }
+
+/* B4: Collapsible details */
+.ws-details { display: contents; }
+.ws-details > summary { list-style: none; cursor: pointer; }
+.ws-details > summary::-webkit-details-marker { display: none; }
+.ws-details > summary .ws-eyebrow::before { content: "▸"; margin-right: 6px; font-size: 10px; color: var(--muted); transition: transform 160ms ease; }
+.ws-details[open] > summary .ws-eyebrow::before { transform: rotate(90deg); }
+
+/* B4: Segunda lectura simplificada */
+.ws-pass-line { margin: 0 0 8px; font: 400 11.5px var(--mono); color: var(--ok); }
+.ws-objection { padding: 8px 0; border-top: 1px solid var(--line-soft); }
+.ws-objection:first-of-type { border-top: 0; padding-top: 0; }
+.ws-objection .ct { font-size: 13px; font-weight: 500; color: var(--fail); }
+.ws-objection .note { margin-top: 4px; font-size: 12.5px; line-height: 1.45; color: var(--amber-deep); }
+
+/* B4: Sources count badge */
+.ws-src-count { font: 400 11px var(--mono); color: var(--muted); margin-left: auto; }
+
 /* Fuentes: the collection and the library share one scrolling column. */
 .ws-fuentes-wrap { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .ws-fnt-design { display: flex; flex-direction: column; gap: 3px; border-top: 1px solid var(--line-soft); margin-top: 2px; padding-top: 8px; }
