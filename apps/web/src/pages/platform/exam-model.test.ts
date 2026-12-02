@@ -37,6 +37,7 @@ import {
   type Quality,
   type Review,
   type Dissent,
+  isPending,
 } from "./exam-model";
 
 const YAML = `# Etnografía andina
@@ -106,6 +107,17 @@ describe("exam rows", () => {
     ]);
   });
 
+  it("leaves an objected question pending until the researcher approves it", () => {
+    const rows = parseExam([row("e?", "E")].join("\n"));
+    const review: Review = { created: 1, grader: {}, criteria: ["c1"], rows: [{ index: 0, input: { question: "e?" }, answer: "E", missed: ["c1"] }] };
+    const before = questionsFrom(rows, parseMeta(serializeMeta([{}])), review);
+    expect(before[0].status).toBe("attention");
+    expect(isPending(before[0])).toBe(true);
+    const after = questionsFrom(rows, parseMeta(serializeMeta([{ status: "approved" }])), review);
+    expect(after[0].status).toBe("done");
+    expect(isPending(after[0])).toBe(false);
+  });
+
   it("keeps a line that is neither shape as raw text", () => {
     const flat = JSON.stringify({ question: "¿Ayni?" });
     const answerOnly = JSON.stringify({ answer: "Reciprocidad." });
@@ -125,7 +137,9 @@ describe("exam rows", () => {
       ],
     };
     const qs = questionsFrom(rows, meta, review);
-    expect(qs.map((q) => q.status)).toEqual(["done", "error", "empty", "new", "attention", "done"]);
+    // Row 4 is approved over the judge's objection: the approval wins.
+    expect(qs.map((q) => q.status)).toEqual(["done", "error", "empty", "new", "done", "done"]);
+    expect(qs[4].review?.missed).toEqual(["c1"]);
     expect(qs[5].stale).toBe(true);
     expect(qs[5].review).toBeNull();
     expect(qs[4].review?.missed).toEqual(["c1"]);

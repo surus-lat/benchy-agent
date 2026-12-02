@@ -421,8 +421,10 @@ export function questionsFrom(
     let status: QStatus;
     if (!q.trim()) status = "empty";
     else if (!a.trim()) status = "error";
-    else if (current && (r!.error || (r!.missed?.length ?? 0) > 0)) status = "attention";
+    // The researcher's approval wins over the judge's objection: the machine
+    // objects, the expert decides. Editing the question drops the approval.
     else if (m.status === "approved") status = "done";
+    else if (current && (r!.error || (r!.missed?.length ?? 0) > 0)) status = "attention";
     else if (byAgent(m)) status = "new";
     else status = "progress";
     return { index, num, text: q, answer: a, options: readOptions(row), meta: m, status, review: current ? r : null, stale: !!r && !current, quality: null, qualityStale: false };
