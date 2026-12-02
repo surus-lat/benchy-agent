@@ -34,9 +34,11 @@ describe("benchmark name on every stage page", () => {
     expect(hero.slice(0, 500)).toMatch(/01 · Criterios de evaluación · \{benchTitle\} · Paso/);
   });
 
-  it("fuentes collection header names the benchmark", () => {
+  it("fuentes collection header shows count and upload button", () => {
+    // El eyebrow largo "02 · Fuentes · {benchTitle}" fue eliminado; ahora es "Elegidas · N"
     const head = fuentes.slice(fuentes.indexOf("ws-fnt-col-head"));
-    expect(head.slice(0, 500)).toMatch(/02 · Fuentes · \{benchTitle\}/);
+    expect(head.slice(0, 600)).toMatch(/Elegidas · \{list\.length\}/);
+    expect(head.slice(0, 600)).toMatch(/ws-fnt-upload-btn/);
   });
 
   it("preguntas (Authoring) names the benchmark in the toolbar purpose", () => {
@@ -64,8 +66,8 @@ describe("benchmark name on every stage page", () => {
 // Your own PDF, findable: 02 · Fuentes has its own upload entry point, wired
 // to the same sources.upload the Papers drawer uses.
 describe("upload your own PDF from 02 · Fuentes", () => {
-  it("the collection header offers «Subí un PDF propio», wired to sources.upload", () => {
-    expect(fuentes).toMatch(/Subí un PDF propio/);
+  it("the collection header offers upload button, wired to sources.upload", () => {
+    expect(fuentes).toMatch(/\+ PDF propio/);
     expect(fuentes).toMatch(/accept="application\/pdf,\.pdf"/);
     expect(fuentes).toMatch(/sourcesApi\.upload\(bench, file\)/);
   });

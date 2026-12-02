@@ -1044,6 +1044,24 @@
 .ws-fnt-design p { font-size: 12.5px; line-height: 1.45; color: var(--ink-soft); }
 .ws-fnt-design .ws-link { align-self: flex-start; }
 
+/* C2/C3: Botón chico de upload en el encabezado */
+.ws-fnt-upload-btn { position: relative; border: 1px solid var(--line); border-radius: 8px; background: #fff; padding: 5px 10px; font: 400 12px var(--mono); color: var(--ink-soft); cursor: pointer; white-space: nowrap; }
+.ws-fnt-upload-btn:hover { border-color: var(--ink-soft); }
+.ws-fnt-upload-btn.off { opacity: 0.5; cursor: default; }
+.ws-fnt-upload-btn input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.ws-fnt-upload-btn.off input { cursor: default; }
+
+/* C4: Chip de sugerencia en la fila de búsqueda */
+.ws-fnt-sug-chip { flex: none; display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--amber-line); border-radius: 999px; background: var(--amber-soft); padding: 4px 8px 4px 10px; font-size: 11px; color: var(--amber-deep); white-space: nowrap; }
+.ws-fnt-sug-chip button { border: 0; background: transparent; padding: 2px 4px; color: var(--amber-deep); line-height: 1; }
+.ws-fnt-sug-chip button:hover { color: var(--fail); }
+
+/* C4: Excerpt a 2 líneas */
+.ws-fnt-hit .x.clamp2 { -webkit-line-clamp: 2; }
+
+/* C6: Vacío en una línea */
+.ws-fnt-empty-line { margin: 20px 0; font-size: 13px; color: var(--muted); text-align: center; }
+
 @media (max-width: 640px) {
   .ws-crit-more { align-self: stretch; flex-wrap: wrap; }
 }
