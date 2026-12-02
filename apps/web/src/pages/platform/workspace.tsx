@@ -1328,27 +1328,26 @@ function Authoring({
             </div>
           </div>
         )}
+        {/* Visible, left-click buttons: a context menu only opens on right click,
+            so the lone "+" looked dead. A mixed exam asks the kind up front. */}
         <div className="ws-qlist-foot">
-          <ContextMenu>
-            <ContextMenuTrigger asChild>
-              <button disabled={blocked || !editable}>
-                <span className="ico dashed">+</span>
+          {openExam && mcExam ? (
+            <>
+              <button onClick={() => addQuestion(false)} disabled={blocked || !editable}>
+                <span className="ico dashed">+</span>Abierta
               </button>
-            </ContextMenuTrigger>
-            <ContextMenuContent>
-              {openExam && mcExam ? (
-                <>
-                  <ContextMenuItem onSelect={() => addQuestion(false)}>Pregunta abierta</ContextMenuItem>
-                  <ContextMenuItem onSelect={() => addQuestion(true)}>Opción múltiple</ContextMenuItem>
-                </>
-              ) : (
-                <ContextMenuItem onSelect={() => addQuestion(mcExam)}>Pregunta</ContextMenuItem>
-              )}
-              <ContextMenuItem disabled={!editable || frozen} onSelect={() => setBatchOpen(true)}>
-                Nuevo lote
-              </ContextMenuItem>
-            </ContextMenuContent>
-          </ContextMenu>
+              <button onClick={() => addQuestion(true)} disabled={blocked || !editable}>
+                <span className="ico dashed">+</span>Opción múltiple
+              </button>
+            </>
+          ) : (
+            <button onClick={() => addQuestion(mcExam)} disabled={blocked || !editable}>
+              <span className="ico dashed">+</span>Pregunta
+            </button>
+          )}
+          <button className="warm" onClick={() => setBatchOpen((o) => !o)} disabled={!editable || frozen}>
+            <span className="ico amberbox">[·]</span>Nuevo lote
+          </button>
         </div>
       </aside>
 
