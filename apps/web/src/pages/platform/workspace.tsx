@@ -1773,7 +1773,7 @@ function QuestionEditor({
   const [dissentText, setDissentText] = useState("");
 
   // Handle approval: if no review yet, request it and approve when it returns
-  const handleApprove = async () => {
+  const handleApprove = useCallback(async () => {
     if (!q.review) {
       setPendingApproveIndex(q.index);
       await onReview();
@@ -1781,7 +1781,7 @@ function QuestionEditor({
     } else {
       onApprove();
     }
-  };
+  }, [q.review, q.index, onReview, onApprove]);
 
   // If we were waiting for review and it's now done, approve the saved question
   useEffect(() => {
@@ -1797,6 +1797,24 @@ function QuestionEditor({
       setPendingApproveIndex(null);
     }
   }, [pendingApproveIndex, q.index]);
+
+  // Keyboard shortcuts A/C/D in the editor (same guards as ReviewMode)
+  useEffect(() => {
+    if (mc || blocked || !canApprove) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (shouldSuppressShortcut(e)) return;
+      const key = e.key.toLowerCase();
+      if (key === "a") {
+        void handleApprove();
+      } else if (key === "c") {
+        onCriteria();
+      } else if (key === "d") {
+        onDelete();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [mc, blocked, canApprove, handleApprove, onCriteria, onDelete]);
 
   return (
     <div className="ws-twocol">
