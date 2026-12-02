@@ -1496,6 +1496,8 @@ function ReviewMode({
   // being approved (null when none). Storing the index ensures we approve the
   // right question even if the user switches while the review is running.
   const [pendingApproveIndex, setPendingApproveIndex] = useState<number | null>(null);
+  // Discard confirmation state
+  const [confirmingDiscard, setConfirmingDiscard] = useState(false);
 
   // Handle approval: if no review yet, request it and approve when it returns
   const handleApprove = useCallback(() => {
@@ -1522,6 +1524,9 @@ function ReviewMode({
     }
   }, [pendingApproveIndex, question.index]);
 
+  // Reset discard confirmation when the question changes
+  useEffect(() => setConfirmingDiscard(false), [question.index]);
+
   // Keyboard shortcut A for Approve (respects second-reading requirement)
   useEffect(() => {
     if (blocked || reviewing || pendingApproveIndex !== null) return;
@@ -1534,6 +1539,19 @@ function ReviewMode({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [blocked, reviewing, pendingApproveIndex, handleApprove]);
+
+  // Keyboard shortcut D for Discard (opens confirmation)
+  useEffect(() => {
+    if (blocked || confirmingDiscard) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (shouldSuppressShortcut(e)) return;
+      if (e.key.toLowerCase() === "d") {
+        setConfirmingDiscard(true);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [blocked, confirmingDiscard]);
 
   const submitDissent = () => {
     if (!dissentText.trim()) return;
@@ -1638,9 +1656,18 @@ function ReviewMode({
           <button className="ws-btn-line" onClick={onCorrect} disabled={blocked}>
             Corregir <span className="kbd">C</span>
           </button>
-          <button className="ws-btn-line" onClick={onDiscard} disabled={blocked}>
-            Descartar <span className="kbd">D</span>
-          </button>
+          {confirmingDiscard ? (
+            <DeleteConfirm
+              num={String(question.index + 1)}
+              locked={blocked}
+              onDelete={onDiscard}
+              onCancel={() => setConfirmingDiscard(false)}
+            />
+          ) : (
+            <button className="ws-btn-line" onClick={() => setConfirmingDiscard(true)} disabled={blocked}>
+              Descartar <span className="kbd">D</span>
+            </button>
+          )}
           <span className="ws-review-byline">
             {agent ? "Escrita por tu asistente" : question.meta.by ? `Escrita por ${question.meta.by}` : "Escrita en la interfaz"}
             {" · sin aprobar todavía"}
