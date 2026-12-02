@@ -70,21 +70,26 @@ export function SourcesStage({
 
   // Where the curaduría leads: writing the questions from what was picked. With
   // no rubric the papers have nothing to test, so the next step is writing it.
+  // With no sources, disable the CTA.
   useStageCta(setStageCta,
     noCriteria
       ? {
           label: "Ir a Criterios",
-          tip: "01 · Criterios. Sin criterios el juez no tiene con qué medir y estas fuentes no ponen a prueba nada: escribilos o pedile al agente que los baje de tu diseño para seguir.",
+          tip: "Sin criterios el juez no tiene con qué medir.",
           onClick: onCriteria,
         }
-      : {
-          label: "Ir a Preguntas",
-          tip:
-            list.length > 0
-              ? `03 · Preguntas. Con ${list.length === 1 ? "esta fuente" : `estas ${list.length} fuentes`} el agente puede escribir preguntas que pongan a prueba los criterios de 01 · Criterios; allá las revisás, verificás la clave y aprobás una por una.${questionCount > 0 ? ` El examen ya tiene ${questionCount} ${questionCount === 1 ? "pregunta" : "preguntas"}.` : ""}`
-              : "03 · Preguntas. Todavía no elegiste fuentes: el agente no puede escribir preguntas sin material. Podés seguir y volver, o elegir una candidata de la biblioteca ahora.",
-          onClick: onNext,
-        },
+      : list.length === 0
+        ? {
+            label: "Elegí al menos una fuente",
+            tip: "El agente necesita material para escribir preguntas.",
+            disabled: true,
+            onClick: () => {},
+          }
+        : {
+            label: "Ir a Preguntas",
+            tip: questionCount > 0 ? `El examen ya tiene ${questionCount} preguntas.` : "Escribir preguntas desde estas fuentes.",
+            onClick: onNext,
+          },
   );
   const [removing, setRemoving] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -182,10 +187,22 @@ export function SourcesStage({
 
         <aside className="ws-fnt-col" aria-label="Fuentes elegidas">
           <div className="ws-fnt-col-head">
-            <span className="ws-eyebrow">02 · Fuentes · {benchTitle}</span>
             <div className="top">
-              <span className="ws-eyebrow">Elegidas</span>
-              <span className="ws-fnt-count">{list.length === 1 ? "1 fuente" : `${list.length} fuentes`}</span>
+              <span className="ws-eyebrow">Elegidas · {list.length}</span>
+              <label className={`ws-fnt-upload-btn${frozen || uploading ? " off" : ""}`}>
+                <input
+                  type="file"
+                  accept="application/pdf,.pdf"
+                  multiple
+                  disabled={frozen || uploading}
+                  onChange={(e) => {
+                    const files = Array.from(e.target.files ?? []);
+                    e.target.value = "";
+                    if (files.length) void upload(files);
+                  }}
+                />
+                {uploading ? "Subiendo…" : "+ PDF propio"}
+              </label>
             </div>
             {cov.total > 0 || readingAll > 0 ? (
               <span className="ws-fnt-cov">
@@ -193,52 +210,14 @@ export function SourcesStage({
                 {readingAll ? `${cov.total > 0 ? " · " : ""}${readingAll} leyéndose` : ""}
               </span>
             ) : null}
-            <label
-              className={`ws-fnt-upload${frozen || uploading ? " off" : ""}`}
-              title={frozen ? "El benchmark está publicado: sus fuentes están congeladas" : "Un PDF tuyo entra a la colección como una fuente más"}
-            >
-              <input
-                type="file"
-                accept="application/pdf,.pdf"
-                multiple
-                disabled={frozen || uploading}
-                onChange={(e) => {
-                  const files = Array.from(e.target.files ?? []);
-                  e.target.value = "";
-                  if (files.length) void upload(files);
-                }}
-              />
-              <span className="t">{uploading ? "Subiendo…" : "Subí un PDF propio"}</span>
-              <span className="d">Hasta 24 MB · el agente lo lee como a los papers de la biblioteca</span>
-            </label>
             {uploads.map((u, i) => (
               <div key={i} className="ws-up-row">
                 <span className="n">{u.name}</span>
                 <span className={`s ${u.state}`}>
-                  {u.state === "waiting" ? "en cola" : u.state === "reading" ? "leyendo…" : u.state === "ok" ? `✓ ${u.note}` : u.note}
+                  {u.state === "waiting" ? "en cola" : u.state === "reading" ? "leyendo…" : u.state === "ok" ? `✓ ${u.note}` : u.state === "error" ? u.note : ""}
                 </span>
               </div>
             ))}
-            <div className="ws-fnt-design">
-              <span className="ws-eyebrow">Qué vamos a evaluar</span>
-              <p>{design.purpose.trim() || "Todavía no lo definiste: 01 · Criterios dice qué querés averiguar."}</p>
-              <button className="ws-link" onClick={onCriteria}>
-                {criteriaCount > 0 ? `${criteriaCount} ${criteriaCount === 1 ? "criterio" : "criterios"} · abrir 01 · Criterios ↗` : "Abrir 01 · Criterios ↗"}
-              </button>
-              {noCriteria && (
-                <p className="ws-note fail">
-                  Sin criterios el juez no tiene con qué medir: las fuentes se pueden elegir igual, pero el paso a 03 ·
-                  Preguntas se abre con el primer criterio escrito.
-                </p>
-              )}
-            </div>
-            <p className="ws-fnt-note">
-              Estás en 02 · Fuentes. Elegí el material con el que el agente escribirá las preguntas: las lee y en cada una cita el paper y la página.
-              Sin PDF abierto, solo tiene el resumen.{" "}
-              {noCriteria
-                ? "Antes de seguir, escribí en 01 · Criterios con qué se mide cada respuesta."
-                : "Cuando tengas al menos una, seguí a 03 · Preguntas."}
-            </p>
             {frozen && (
               <p className="ws-locked" role="status">
                 <span className="mono amber">[·]</span> Este benchmark está publicado: sus fuentes son parte de lo publicado. Revertí la publicación en 06 ·
@@ -323,16 +302,7 @@ export function SourcesStage({
             );
           })}
           {list.length === 0 && reading.length === 0 && failed.length === 0 && (
-            <div className="ws-fnt-empty">
-              <span className="t">Tu colección está vacía</span>
-              <ol>
-                <li>Mirá 01 · Criterios: ahí está qué querés evaluar y con qué criterios.</li>
-                <li>Buscá en la biblioteca los papers del tema del benchmark.</li>
-                <li>Evaluá cada candidata: quién la publica, de qué año es y si tiene PDF legible.</li>
-                <li>Elegila: el agente lee el PDF y cada pregunta cita el paper y la página.</li>
-              </ol>
-              <span className="d">¿Un PDF propio? Subilo desde el botón de arriba: entra a la colección como una fuente más.</span>
-            </div>
+            <p className="ws-fnt-empty-line">Buscá papers en la biblioteca o subí un PDF.</p>
           )}
         </div>
       </aside>
@@ -511,11 +481,16 @@ function LibrarySearch({
             className="ws-fnt-search"
             value={text}
             onChange={(e) => onQuery(e.target.value)}
-            placeholder={semantic ? "Describí lo que buscás…" : "Buscá por tema, autor o título… (varias búsquedas, separadas por coma)"}
-            title="Separá varias búsquedas con coma: buscamos por cada una y sumamos los resultados"
+            placeholder={semantic ? "Describí lo que buscás…" : "Buscá por tema, autor o título…"}
             aria-label="Buscar en la biblioteca"
             spellCheck={false}
           />
+          {isSuggestion && (
+            <span className="ws-fnt-sug-chip">
+              sugerida por tu diseño
+              <button onClick={() => onQuery("")} aria-label="Quitar sugerencia">✕</button>
+            </span>
+          )}
           <button className={`ws-fnt-pdf${pdfOnly ? " on" : ""}`} aria-pressed={pdfOnly} onClick={() => setPdfOnly((v) => !v)}>
             Con PDF
           </button>
@@ -523,18 +498,6 @@ function LibrarySearch({
             Semántica
           </button>
         </div>
-        {isSuggestion && (
-          <div className="ws-fnt-sug" role="note">
-            <span className="ws-eyebrow">Sugerido desde 01 · Criterios</span>
-            <span className="d">
-              Tu diseño trajo {keywords.length} {keywords.length === 1 ? "palabra clave" : "palabras clave"}: buscamos cada una por separado y sumamos los
-              resultados. Editá la caja para cambiar la búsqueda.
-            </span>
-            <button className="ws-link" onClick={() => onQuery("")}>
-              Quitar sugerencia
-            </button>
-          </div>
-        )}
         {multi && (
           <div className="ws-fnt-terms">
             {buckets.map((b) => (
@@ -577,15 +540,14 @@ function LibrarySearch({
                     <span className="m">
                       <span className={`lib-tag ${h.origin}`}>{h.origin === "bicyt" ? "BICyT" : "CONICET"}</span>
                       <span>{[authorsLine(h.creators, 3), h.year, TYPE_LABEL[h.type] ?? null].filter(Boolean).join(" · ")}</span>
-                      {h.hasPdf ? <span className="pf">con PDF</span> : <span className="np">solo resumen</span>}
-                    {"score" in h ? <span className="pf">{(h as SemanticHit).score.toFixed(3)}</span> : null}
+                      {!h.hasPdf && <span className="np">solo resumen</span>}
                       {multi && via.length > 0 ? (
                         <span className="via" title={`Coincide con: ${via.join(" · ")}`}>
                           por «{via[0]}»{via.length > 1 ? ` +${via.length - 1} más` : ""}
                         </span>
                       ) : null}
                     </span>
-                    {h.excerpt ? <span className="x">{h.excerpt}</span> : null}
+                    {h.excerpt ? <span className="x clamp2">{h.excerpt}</span> : null}
                   </div>
                   <div className="side">
                     {isBusy ? (
