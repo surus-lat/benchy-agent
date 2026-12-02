@@ -780,13 +780,24 @@ function StagesNav({
   stageStates: Record<Stage, StageState>;
   go: (s: Stage) => void;
 }) {
+  const [expanded, setExpanded] = useState<string | null>(null);
+
   return (
     <nav aria-label="Etapas" className="ws-moments">
       {MOMENTS.map((moment, mi) => {
         const momentActive = moment.stages.includes(currentStage);
         const momentDone = moment.stages.every((s) => stageStates[s] === "done");
+        const isExpanded = momentActive || expanded === moment.id;
         return (
-          <div key={moment.id} className={`ws-moment${momentActive ? " on" : ""}${momentDone ? " done" : ""}`}>
+          <div
+            key={moment.id}
+            className={`ws-moment${momentActive ? " on" : ""}${momentDone ? " done" : ""}${isExpanded ? " expanded" : ""}`}
+            onClick={(e) => {
+              if (!momentActive && e.target === e.currentTarget) {
+                setExpanded(expanded === moment.id ? null : moment.id);
+              }
+            }}
+          >
             <span className="ws-moment-n">{String(mi + 1).padStart(2, "0")}</span>
             <span className="ws-moment-t">{moment.label}</span>
             {momentDone && <span className="ws-moment-ck">✓</span>}
