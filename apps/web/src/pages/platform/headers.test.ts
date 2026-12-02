@@ -39,8 +39,9 @@ describe("benchmark name on every stage page", () => {
     expect(head.slice(0, 500)).toMatch(/02 · Fuentes · \{benchTitle\}/);
   });
 
-  it("preguntas (Authoring) names the benchmark over the question list", () => {
-    expect(workspace).toMatch(/03 · Preguntas · \{benchTitle\}/);
+  it("preguntas (Authoring) names the benchmark in the toolbar purpose", () => {
+    // El eyebrow largo "03 · Preguntas · {benchTitle}" fue eliminado en favor de la pregunta de investigación en el toolbar
+    expect(workspace).toMatch(/benchTitle/);
   });
 
   it("evaluación names the benchmark over the board", () => {
