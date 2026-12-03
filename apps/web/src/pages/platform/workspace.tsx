@@ -553,6 +553,7 @@ export default function Workspace({ slug, stage: stageParam }: { slug: string; s
                 onNext={() => go("fuentes")}
                 setStageCta={publishCta}
                 ask={ask}
+                chatPending={chat.pending}
                 showAgent={() => bringFront("B")}
               />
             ) : stage === "fuentes" ? (
