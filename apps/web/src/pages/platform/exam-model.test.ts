@@ -727,4 +727,24 @@ describe("deriveQuestionsCta", () => {
     const result = deriveQuestionsCta({ hasCriteria: true, questions: qs, isOpenExam: true });
     expect(result).toEqual({ action: "second-reading" });
   });
+
+  it("returns second-reading when a review has error (judge couldn't read it)", () => {
+    const qs = [
+      mockQuestion({ status: "progress", review: { error: { code: "parse_error", message: "fail" } } as any }),
+    ];
+    const result = deriveQuestionsCta({ hasCriteria: true, questions: qs, isOpenExam: true });
+    expect(result).toEqual({ action: "second-reading" });
+  });
+
+  it("treats a review with error as not done: needsReview stays true", () => {
+    // A question with a review that has an error should still need review
+    const qs = [
+      mockQuestion({
+        status: "attention",  // questionsFrom sets this for error reviews
+        review: { error: { code: "api_error", message: "timeout" } } as any,
+      }),
+    ];
+    const result = deriveQuestionsCta({ hasCriteria: true, questions: qs, isOpenExam: true });
+    expect(result).toEqual({ action: "second-reading" });
+  });
 });

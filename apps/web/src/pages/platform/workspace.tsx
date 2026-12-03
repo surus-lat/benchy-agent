@@ -947,7 +947,17 @@ function Authoring({
 
   // CTA derivado del estado actual
   const ctaState = deriveQuestionsCta({ hasCriteria: !noCriteria, questions: qs, isOpenExam: openExam, reviewOutdated: exam.reviewOutdated });
+  const isReading = reviewing || scoring;
   const stageCta: StageCta = useMemo(() => {
+    // Mientras corre la segunda lectura, el CTA queda deshabilitado y muestra "Leyendo…"
+    if (isReading) {
+      return {
+        label: "Leyendo…",
+        tip: "El juez está midiendo la calidad de cada pregunta y verificando las respuestas.",
+        disabled: true,
+        onClick: () => {},
+      };
+    }
     if (ctaState.action === "go-criteria") {
       return {
         label: "Ir a Criterios",
@@ -982,8 +992,20 @@ function Authoring({
       secondary: ready ? undefined : { label: "probar igual", onClick: onNext },
       onClick: onNext,
     };
-  }, [ctaState, onCriteria, onQuality, onReview, onNext, approved, ready]);
+  }, [ctaState, onCriteria, onQuality, onReview, onNext, approved, ready, isReading]);
   useStageCta(setStageCta, stageCta);
+
+  // Al terminar la segunda lectura, si hay pendientes, abrir el modo de revisión de a una
+  const wasReading = useRef(isReading);
+  useEffect(() => {
+    if (wasReading.current && !isReading) {
+      // La lectura terminó; si quedan pendientes, abrir reviewMode
+      if (pending.length > 0) {
+        setReviewMode(true);
+      }
+    }
+    wasReading.current = isReading;
+  }, [isReading, pending.length]);
 
   const term = search.trim().toLowerCase();
   const visible = qs.filter(
