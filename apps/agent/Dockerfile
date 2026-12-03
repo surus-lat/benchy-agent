@@ -19,8 +19,8 @@ FROM ghcr.io/astral-sh/uv:0.11.6 AS uv
 
 FROM nousresearch/hermes-agent@sha256:444b42594e7f467425872fc35e077a227d377f0fe0726bc818706d62175fad8b
 
-# Mixed exams (optional input fields `campo?`, per-row metric `route`): f0a6513.
-ARG BENCHY_ENGINE_REF=f0a6513e0a504345a8f3d67f8b4fbd9f16addded
+# Mixed exams (optional input fields `campo?`, per-row metric `route`); f4f8bff: an absent optional field no longer breaks a call.
+ARG BENCHY_ENGINE_REF=f4f8bffd3dfa7524cea0aee9420c3aca0ab1597d
 
 USER root
 # Railway's builder supports only cache mounts, so uv is copied in and removed.
