@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "wouter";
 import { useTurnstile } from "./use-turnstile";
 import type { AccessCopy } from "./copy";
@@ -13,42 +13,50 @@ export function RequestAccessForm({ t }: { t: AccessCopy }) {
   const [status, setStatus] = useState<Status>("idle");
   const [error, setError] = useState("");
   const turnstile = useTurnstile();
+  // Guard síncrono para prevenir doble submit
+  const inFlight = useRef(false);
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if (inFlight.current) return;
+    inFlight.current = true;
     const form = new FormData(e.currentTarget);
     setStatus("sending");
     setError("");
 
-    const token = await turnstile.awaitToken();
-    if (!token) {
-      fail(t.errors.verification);
-      return;
-    }
-
-    let res: Response;
     try {
-      res = await fetch("/api/access-requests", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          email: form.get("email"),
-          orgName: form.get("orgName"),
-          turnstileToken: token,
-        }),
-      });
-    } catch {
-      fail(t.errors.generic);
-      return;
-    }
+      const token = await turnstile.awaitToken();
+      if (!token) {
+        fail(t.errors.verification);
+        return;
+      }
 
-    if (res.ok) {
-      setStatus("sent");
-      return;
+      let res: Response;
+      try {
+        res = await fetch("/api/access-requests", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            email: form.get("email"),
+            orgName: form.get("orgName"),
+            turnstileToken: token,
+          }),
+        });
+      } catch {
+        fail(t.errors.generic);
+        return;
+      }
+
+      if (res.ok) {
+        setStatus("sent");
+        return;
+      }
+      if (res.status === 403) fail(t.errors.verification);
+      else if (res.status === 400) fail(t.errors.invalid);
+      else fail(t.errors.generic);
+    } finally {
+      inFlight.current = false;
     }
-    if (res.status === 403) fail(t.errors.verification);
-    else if (res.status === 400) fail(t.errors.invalid);
-    else fail(t.errors.generic);
   }
 
   function fail(message: string) {

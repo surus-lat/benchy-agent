@@ -5,6 +5,7 @@ import { statusOf } from "./platform-app";
 import { api, since } from "./data";
 import type { Activity } from "../app/api";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
+import { useAction } from "@/lib/use-action";
 
 export function Pip({ variant = "thinking" }: { variant?: "thinking" | "idle" | "done" | "lg" }) {
   const dots = variant === "idle" ? 1 : 3;
@@ -61,7 +62,7 @@ export default function Home() {
   // Slug asked to be deleted: the row becomes the confirmation. "busy" while
   // the Worker and the agent remove it.
   const [removing, setRemoving] = useState<string | null>(null);
-  const [removingState, setRemovingState] = useState<"idle" | "busy" | "failed">("idle");
+  const [removeError, setRemoveError] = useState(false);
   const [authors, setAuthors] = useState<Record<string, { name: string; createdAt: string }>>({});
   const stats = orgStats(benches);
 
@@ -69,20 +70,19 @@ export default function Home() {
     void api.benchAuthors().then((r) => setAuthors(r.authors)).catch(() => {});
   }, []);
 
-  async function confirmRemove(b: BenchSummary) {
-    setRemovingState("busy");
+  const { run: confirmRemove, pending: removingBusy } = useAction(async (b: BenchSummary) => {
+    setRemoveError(false);
     try {
       const r = await api.removeBenchmark(b.slug);
       if (!r.ok) throw new Error("refused");
       // The conversation for it stays in the record; the local pointer goes.
       rememberConversation(b.slug, null);
       setRemoving(null);
-      setRemovingState("idle");
       await refresh();
     } catch {
-      setRemovingState("failed");
+      setRemoveError(true);
     }
-  }
+  });
 
   const lastStep = lastTouched && nextStep(lastTouched);
 
@@ -176,14 +176,14 @@ export default function Home() {
                   <span />
                   <span />
                   <span className="bp-confirm-actions">
-                    <button className="bp-btn-danger" disabled={removingState === "busy"} onClick={() => void confirmRemove(b)}>
-                      {removingState === "busy" ? "Eliminando…" : "Eliminar"}
+                    <button className="bp-btn-danger" disabled={removingBusy} onClick={() => void confirmRemove(b)}>
+                      {removingBusy ? "Eliminando…" : "Eliminar"}
                     </button>
-                    <button className="bp-btn-line" disabled={removingState === "busy"} onClick={() => { setRemoving(null); setRemovingState("idle"); }}>
+                    <button className="bp-btn-line" disabled={removingBusy} onClick={() => { setRemoving(null); setRemoveError(false); }}>
                       Cancelar
                     </button>
                   </span>
-                  {removingState === "failed" && <span className="m" style={{ gridColumn: "1 / -1" }}>No se pudo eliminar. Probá de nuevo.</span>}
+                  {removeError && <span className="m" style={{ gridColumn: "1 / -1" }}>No se pudo eliminar. Probá de nuevo.</span>}
                 </div>
               );
             }
@@ -235,7 +235,7 @@ export default function Home() {
                   onClick={(e) => {
                     e.stopPropagation();
                     setRemoving(b.slug);
-                    setRemovingState("idle");
+                    setRemoveError(false);
                   }}
                 >
                   ×
@@ -247,7 +247,7 @@ export default function Home() {
                     className="text-destructive"
                     onSelect={() => {
                       setRemoving(b.slug);
-                      setRemovingState("idle");
+                      setRemoveError(false);
                     }}
                   >
                     Eliminar benchmark…
@@ -347,7 +347,7 @@ function BrandingCard() {
     tagline.trim() !== (me?.org?.brandTagline ?? "") ||
     logoUrl.trim() !== (me?.org?.brandLogoUrl ?? "");
 
-  async function save() {
+  const { run: save, pending: saving } = useAction(async () => {
     setState("saving");
     try {
       await api.setOrgBranding({
@@ -363,7 +363,7 @@ function BrandingCard() {
     } catch {
       setState("error");
     }
-  }
+  });
 
   return (
     <div style={{ padding: "16px 22px", borderTop: "1px solid var(--line-soft)", display: "grid", gap: 12 }}>
@@ -430,8 +430,8 @@ function BrandingCard() {
           maxLength={120}
           style={{ flex: 1, minWidth: 220 }}
         />
-        <button className="btn-ghost" onClick={() => void save()} disabled={state === "saving" || !dirty}>
-          {state === "saving" ? "Guardando…" : state === "saved" ? "Guardado" : "Guardar"}
+        <button className="btn-ghost" onClick={() => void save()} disabled={saving || !dirty}>
+          {saving ? "Guardando…" : state === "saved" ? "Guardado" : "Guardar"}
         </button>
       </div>
       {color && !isBrandColor(color) && <span style={{ color: "var(--fail)", fontSize: 13 }}>El color primario tiene que ser un hexadecimal, por ejemplo #1e6fd9.</span>}

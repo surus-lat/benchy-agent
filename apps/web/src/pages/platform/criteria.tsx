@@ -180,6 +180,7 @@ export function CriteriaStage({
   onNext,
   setStageCta,
   ask,
+  chatPending,
   showAgent,
 }: {
   /** The benchmark folder: the agent needs it to find design.json and the rubric. */
@@ -194,6 +195,8 @@ export function CriteriaStage({
   /** Publishes this stage's next step into the toolbar. */
   setStageCta: (cta: StageCta | null) => void;
   ask: (t: string) => Promise<void>;
+  /** Whether the agent chat is busy. */
+  chatPending: boolean;
   showAgent: () => void;
 }) {
   const criteria = exam.criteria ?? [];
@@ -462,7 +465,7 @@ export function CriteriaStage({
                   <DesignField spec={CONSTRUCT} value={design.construct} onChange={(v) => write({ ...design, construct: v })} disabled={frozen} />
                 </div>
 
-                {designPrompt && <AgentAsk prompt={designPrompt} ask={ask} showAgent={showAgent} />}
+                {designPrompt && <AgentAsk prompt={designPrompt} ask={ask} pending={chatPending} showAgent={showAgent} />}
 
                 <button className="ws-crit-more" aria-expanded={extrasOpen} onClick={() => setExtrasOpen((o) => !o)}>
                   <span className="chev">{extrasOpen ? "▾" : "▸"}</span>
@@ -588,6 +591,7 @@ export function CriteriaStage({
                   <KeywordEditor
                     keywords={keywords}
                     frozen={frozen}
+                    chatPending={chatPending}
                     onChange={(next) => write({ ...design, keywords: next })}
                     onAsk={() => {
                       showAgent();
@@ -605,13 +609,14 @@ export function CriteriaStage({
 }
 
 /** A prompt for the agent, next to the decision it helps with. */
-function AgentAsk({ prompt, ask, showAgent }: { prompt: { label: string; message: string }; ask: (t: string) => Promise<void>; showAgent: () => void }) {
+function AgentAsk({ prompt, ask, pending, showAgent }: { prompt: { label: string; message: string }; ask: (t: string) => Promise<void>; pending: boolean; showAgent: () => void }) {
   return (
     <div className="ws-crit-ask">
       <span className="ws-eyebrow">Pensalo con el agente</span>
       <div className="ws-chips">
         <button
           title={prompt.message}
+          disabled={pending}
           onClick={() => {
             showAgent();
             void ask(prompt.message);
@@ -673,12 +678,15 @@ function DesignField({
 function KeywordEditor({
   keywords,
   frozen,
+  chatPending,
   onChange,
   onAsk,
 }: {
   keywords: string[];
   /** The benchmark is published: its design is part of what was published. */
   frozen: boolean;
+  /** Whether the agent chat is busy. */
+  chatPending: boolean;
   onChange: (keywords: string[]) => void;
   /** Ask the agent for them, with the design and the rubric in hand. */
   onAsk: () => void;
@@ -742,7 +750,7 @@ function KeywordEditor({
         <button className="ws-btn-line sm" disabled={frozen || atCap || !pending.length} onClick={add}>
           {pending.length > 1 ? `Agregar ${pending.length}` : "Agregar"}
         </button>
-        <button className="ws-link" disabled={frozen} title={keywordsPromptTitle} onClick={onAsk}>
+        <button className="ws-link" disabled={frozen || chatPending} title={keywordsPromptTitle} onClick={onAsk}>
           {keywords.length === 0 ? "Pedídselas al agente" : "Que el agente las complete"}
         </button>
       </div>
@@ -790,6 +798,9 @@ function CriteriaEditor({
   // The criteria this stage added but the org has not saved to the library yet.
   const [addedKeys, setAddedKeys] = useState<Set<string>>(new Set());
   const [savedKeys, setSavedKeys] = useState<Set<string>>(new Set());
+  const [savingKey, setSavingKey] = useState<string | null>(null);
+  // Guard síncrono para prevenir doble-clic en guardar a biblioteca
+  const savingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const full = criteria.length >= MAX_CRITERIA;
   // The rubric belongs to the benchmark's definition: a published one is read here.
@@ -812,6 +823,9 @@ function CriteriaEditor({
   };
 
   const saveToLibrary = async (c: Criterion) => {
+    if (savingRef.current) return;
+    savingRef.current = true;
+    setSavingKey(c.key);
     try {
       const r = await api.saveCriterion({
         name: c.description.length > 48 ? c.description.slice(0, 46).trimEnd() + "…" : c.description,
@@ -823,6 +837,9 @@ function CriteriaEditor({
       setSavedKeys((k) => new Set(k).add(c.key));
     } catch {
       setError("No se pudo guardar el criterio en la biblioteca.");
+    } finally {
+      savingRef.current = false;
+      setSavingKey(null);
     }
   };
 
@@ -916,8 +933,8 @@ function CriteriaEditor({
               />
               <span className="spacer" />
               {addedKeys.has(c.key) && !savedKeys.has(c.key) && (
-                <button className="ws-link" disabled={locked} onClick={() => void saveToLibrary(c)}>
-                  Guardar en la biblioteca
+                <button className="ws-link" disabled={locked || savingKey === c.key} onClick={() => void saveToLibrary(c)}>
+                  {savingKey === c.key ? "Guardando…" : "Guardar en la biblioteca"}
                 </button>
               )}
               <button className="ws-link ws-crit-remove" disabled={locked} onClick={() => setRemoving(c.key)} aria-label={`Quitar el criterio ${i + 1}`}>

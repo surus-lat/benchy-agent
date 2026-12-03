@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, errorText, type PeerQuestion } from "./data";
 import { groupByBench, keyOf, scoreOf, truncate } from "./questions-model";
 import "./questions.css";
@@ -17,6 +17,8 @@ export default function QuestionsPage() {
   const [error, setError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [busy, setBusy] = useState<string | null>(null);
+  // Guard síncrono para prevenir doble-clic en votar
+  const voting = useRef(false);
 
   const load = useCallback(async () => {
     setError(null);
@@ -38,6 +40,8 @@ export default function QuestionsPage() {
   }, [load]);
 
   async function vote(q: PeerQuestion, next: 1 | -1 | 0) {
+    if (voting.current) return;
+    voting.current = true;
     setBusy(keyOf(q));
     try {
       await api.voteQuestion({ bench: q.bench, q: q.q, hash: q.hash, vote: next });
@@ -45,6 +49,7 @@ export default function QuestionsPage() {
     } catch (err) {
       setError(errorText(err));
     } finally {
+      voting.current = false;
       setBusy(null);
     }
   }

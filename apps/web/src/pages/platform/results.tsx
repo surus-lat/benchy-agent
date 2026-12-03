@@ -156,14 +156,14 @@ export function ResultsStage({
 
           {ev && (running || ev.state === "interrupted" || ev.models.some(m => m.state === "error") || ev.report.state === "error") && (
             <div className="ws-res-live">
-              <EvaluationProgress bench={bench} ev={ev} catalog={catalog} onReport={() => void evaluation.startReport()} onRecover={recover} />
+              <EvaluationProgress bench={bench} ev={ev} catalog={catalog} onReport={() => void evaluation.startReport()} onRecover={recover} reportDisabled={running} />
               {running && <p className="ws-note">Hay una corrida en curso: los bloques de abajo siguen mostrando la corrida anterior hasta que termine, y se actualizan solos.</p>}
             </div>
           )}
           {evaluation.failure?.kind === "report" && <p role="alert" className="ws-note">{evaluation.failure.code === "no_runs" ? "Ejecutá una evaluación antes de redactar el informe." : "No se pudo iniciar el informe."}{" "}{evaluation.failure.code === "no_runs" ? <button className="ws-link" onClick={() => go("evaluacion")}>Ir a Evaluación</button> : evaluationRecovery(evaluation.failure.code).target === "status" ? <RecoveryAction action={evaluationRecovery(evaluation.failure.code)} onRecover={recover} /> : <button disabled={running} className="ws-link" onClick={() => void evaluation.startReport()}>Reintentar informe</button>}</p>}
-          {evaluation.statusError && <p className="ws-note" role="alert">No pudimos leer el estado de la corrida. <button className="ws-link" onClick={() => void evaluation.reload()}>Actualizar estado</button></p>}
+          {evaluation.statusError && <p className="ws-note" role="alert">No pudimos leer el estado de la corrida. <button className="ws-link" disabled={evaluation.loading} onClick={() => void evaluation.reload()}>Actualizar estado</button></p>}
           {!analysis ? (
-            error && !loading ? <p className="ws-note" role="alert">No pudimos analizar los resultados. <button className="ws-link" onClick={retry}>Reintentar análisis</button> <span title={error}>(ver detalle)</span></p> : <p className="ws-note">Analizando los resultados…</p>
+            error && !loading ? <p className="ws-note" role="alert">No pudimos analizar los resultados. <button className="ws-link" disabled={loading} onClick={retry}>Reintentar análisis</button> <span title={error}>(ver detalle)</span></p> : <p className="ws-note">Analizando los resultados…</p>
           ) : models.length === 0 ? (
             <div className="ws-empty">
               <p className="t">Todavía no hay resultados</p>
@@ -673,7 +673,7 @@ export function RecoveryAction({ action, onRecover }: { action: Recovery; onReco
   return <>{action.message}{" "}<button className="ws-link" onClick={() => onRecover(action)}>{action.label}</button></>;
 }
 
-export function EvaluationProgress({ bench, ev, catalog, onReport, onRecover }: { bench: BenchSummary; ev: Evaluation; catalog: CatalogModel[]; onReport: () => void; onRecover: (action: Recovery) => void }) {
+export function EvaluationProgress({ bench, ev, catalog, onReport, onRecover, reportDisabled }: { bench: BenchSummary; ev: Evaluation; catalog: CatalogModel[]; onReport: () => void; onRecover: (action: Recovery) => void; reportDisabled?: boolean }) {
   const name = (id: string) => catalog.find((c) => c.id === id)?.name ?? id;
   const finished = ev.models.filter((m) => m.state === "done" || m.state === "error").length;
   const head =
@@ -721,7 +721,7 @@ export function EvaluationProgress({ bench, ev, catalog, onReport, onRecover }: 
         <div className="ws-run-row report">
           <span className="m">Informe de hallazgos</span>
           {ev.state === "interrupted" && r.state === "running" ? (
-            <span className="fail mono">Informe interrumpido. <button className="ws-link" onClick={onReport}>Reintentar informe</button></span>
+            <span className="fail mono">Informe interrumpido. <button className="ws-link" disabled={reportDisabled} onClick={onReport}>Reintentar informe</button></span>
           ) : r.state === "pending" ? (
             <span className="mono muted">cuando terminen los modelos</span>
           ) : r.state === "running" ? (
@@ -733,7 +733,7 @@ export function EvaluationProgress({ bench, ev, catalog, onReport, onRecover }: 
           ) : (
             <span className="fail mono">
               [×] no se pudo{" "}
-              <button className="ws-link" onClick={onReport}>
+              <button className="ws-link" disabled={reportDisabled} onClick={onReport}>
                 reintentar
               </button>
             </span>

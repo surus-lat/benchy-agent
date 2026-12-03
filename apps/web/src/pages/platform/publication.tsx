@@ -5,6 +5,7 @@ import { usePlatform, type BenchSummary } from "./store";
 import { useRunResults, type EvaluationState, type ExamState } from "./use-exam";
 import { hasDesign } from "./exam-model";
 import { useAnalysis } from "./results";
+import { useAction } from "@/lib/use-action";
 
 // 06 · Publicación: what the results mean once they are told — the findings
 // report (report.md: the agent writes it on its own when an evaluation ends,
@@ -43,7 +44,7 @@ export function PublicationStage({
   evaluation: EvaluationState;
 }) {
   const [tab, setTab] = useState<Tab>("informe");
-  const { analysis, error: analysisError, retry: retryAnalysis } = useAnalysis(bench);
+  const { analysis, error: analysisError, loading: analysisLoading, retry: retryAnalysis } = useAnalysis(bench);
   return (
     <div className="ws-scroll ws-pad-lg">
       <p className="ws-eyebrow">06 · Publicación · {bench.doc?.title ?? bench.slug}</p>
@@ -60,7 +61,7 @@ export function PublicationStage({
         ))}
       </div>
       {tab === "informe" ? (
-        <ReportView bench={bench} analysis={analysis} showAgent={showAgent} evaluation={evaluation} go={go} analysisError={analysisError} retryAnalysis={retryAnalysis} />
+        <ReportView bench={bench} analysis={analysis} showAgent={showAgent} evaluation={evaluation} go={go} analysisError={analysisError} analysisLoading={analysisLoading} retryAnalysis={retryAnalysis} />
       ) : (
         <PublishView bench={bench} exam={exam} openExam={openExam} mcExam={mcExam} go={go} />
       )}
@@ -74,10 +75,11 @@ function ReportView({
   bench,
   analysis,
   showAgent,
-  evaluation, go, analysisError, retryAnalysis,
+  evaluation, go, analysisError, analysisLoading, retryAnalysis,
 }: {
   go: (s: PubStage) => void;
   analysisError: string | null;
+  analysisLoading: boolean;
   retryAnalysis: () => void;
   bench: BenchSummary;
   analysis: Analysis | null;
@@ -135,8 +137,8 @@ function ReportView({
   return (
     <div className="ws-narrow">
       {status}
-      {analysisError && <p role="alert" className="ws-note">No pudimos cargar los resultados del informe. <button className="ws-link" onClick={retryAnalysis}>Reintentar análisis</button></p>}
-      {evaluation.statusError && <p role="alert" className="ws-note">No pudimos leer el estado del informe. <button className="ws-link" onClick={() => void evaluation.reload()}>Actualizar estado</button></p>}
+      {analysisError && <p role="alert" className="ws-note">No pudimos cargar los resultados del informe. <button className="ws-link" disabled={analysisLoading} onClick={retryAnalysis}>Reintentar análisis</button></p>}
+      {evaluation.statusError && <p role="alert" className="ws-note">No pudimos leer el estado del informe. <button className="ws-link" disabled={evaluation.loading} onClick={() => void evaluation.reload()}>Actualizar estado</button></p>}
       {readFailed && <p role="alert" className="ws-note">El informe existe, pero no pudimos abrirlo. <button className="ws-link" onClick={() => setAttempt(n => n + 1)}>Volver a abrir el informe</button></p>}
       {(ev?.report.state === "error" || (ev?.state === "interrupted" && ev.report.state === "running") || evaluation.failure?.kind === "report") && !writing && <div role="alert" className="ws-note"><p>{evaluation.failure?.code === "no_runs" ? "Ejecutá una evaluación antes de redactar el informe." : "No se pudo completar el informe."}{" "}{evaluation.failure?.code === "no_runs" ? <button className="ws-link" onClick={() => go("evaluacion")}>Ir a Evaluación</button> : evaluationRecovery(evaluation.failure?.code).target === "status" ? <button className="ws-link" onClick={() => void evaluation.reload()}>Actualizar estado</button> : <button disabled={evaluation.active} className="ws-link" onClick={() => void evaluation.startReport()}>Reintentar informe</button>}</p>{(failed || evaluation.error) && <details><summary>Detalle técnico</summary>{failed ?? evaluation.error}</details>}</div>}
       {!text ? (
@@ -248,16 +250,17 @@ function PublishView({ bench, exam, openExam, mcExam, go }: { bench: BenchSummar
     { ok: !!bench.validation?.ok, label: bench.validation?.ok ? "El benchmark compila (benchy_validate)" : "El benchmark no compila todavía", go: "autoria" as PubStage, goLabel: "Preguntas" },
   ];
   const missing = checks.filter((c) => !c.ok && !c.soft);
-  const busy = exam.publicationBusy;
+  const examBusy = exam.publicationBusy;
 
-  const doPublish = async () => {
+  const { run: doPublish, pending: publishing } = useAction(async () => {
     if (await exam.publish(note)) setNote("");
     setConfirming(null);
-  };
-  const doRevert = async () => {
+  });
+  const { run: doRevert, pending: reverting } = useAction(async () => {
     await exam.revertPublication();
     setConfirming(null);
-  };
+  });
+  const busy = examBusy || publishing || reverting;
 
   const state = published
     ? `Está publicado como v${lastVersion}${pub?.at ? ` · ${since(new Date(pub.at).getTime() / 1000)} por ${pub.by ?? "alguien de la organización"}` : ""}. La copia congelada quedó en ${bench.slug}/published/v${lastVersion} y nada la cambia. Mientras esté publicada podés seguir evaluándolo y rehacer su informe; la definición no se edita.`
