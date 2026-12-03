@@ -159,3 +159,82 @@ describe("ActionGuard (lógica de useAction)", () => {
     expect(await p1).toBe(999);
   });
 });
+
+/**
+ * Tests para el patrón de Set con ref que usamos en fuentes.tsx
+ * para prevenir race condition en toggle de sources.
+ */
+describe("SetGuard (patrón para acciones por ID)", () => {
+  class SetGuard {
+    private inFlight = new Set<number>();
+
+    async run(id: number, fn: () => Promise<void>): Promise<boolean> {
+      if (this.inFlight.has(id)) return false;
+      this.inFlight.add(id);
+      try {
+        await fn();
+        return true;
+      } finally {
+        this.inFlight.delete(id);
+      }
+    }
+
+    isPending(id: number): boolean {
+      return this.inFlight.has(id);
+    }
+  }
+
+  it("permite operaciones concurrentes en diferentes IDs", async () => {
+    const fn1 = vi.fn().mockResolvedValue(undefined);
+    const fn2 = vi.fn().mockResolvedValue(undefined);
+
+    const guard = new SetGuard();
+
+    const p1 = guard.run(1, fn1);
+    const p2 = guard.run(2, fn2);
+
+    expect(fn1).toHaveBeenCalledOnce();
+    expect(fn2).toHaveBeenCalledOnce();
+
+    await Promise.all([p1, p2]);
+  });
+
+  it("bloquea doble-clic en el mismo ID", async () => {
+    let resolvePromise: () => void;
+    const fn = vi.fn().mockImplementation(
+      () => new Promise<void>((resolve) => (resolvePromise = resolve))
+    );
+
+    const guard = new SetGuard();
+
+    const p1 = guard.run(42, fn);
+    const p2 = guard.run(42, fn);
+
+    expect(fn).toHaveBeenCalledOnce();
+    expect(await p2).toBe(false);
+
+    resolvePromise!();
+    expect(await p1).toBe(true);
+  });
+
+  it("libera el ID tras error", async () => {
+    const fn = vi.fn().mockRejectedValue(new Error("test"));
+
+    const guard = new SetGuard();
+
+    await expect(guard.run(1, fn)).rejects.toThrow("test");
+
+    expect(guard.isPending(1)).toBe(false);
+  });
+
+  it("permite reusar el ID tras completar", async () => {
+    const fn = vi.fn().mockResolvedValue(undefined);
+
+    const guard = new SetGuard();
+
+    await guard.run(1, fn);
+    await guard.run(1, fn);
+
+    expect(fn).toHaveBeenCalledTimes(2);
+  });
+});
