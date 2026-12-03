@@ -29,6 +29,9 @@ export default function AgentApp() {
   const [filesError, setFilesError] = useState<string | null>(null);
   const [openFile, setOpenFile] = useState<FileContent | null>(null);
   const [panel, setPanel] = useState<"none" | "chats" | "files">("none");
+  const [signingOut, setSigningOut] = useState(false);
+  const [refreshingFiles, setRefreshingFiles] = useState(false);
+  const [loadingFile, setLoadingFile] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
 
   const refreshConversations = useCallback(async () => {
@@ -40,13 +43,17 @@ export default function AgentApp() {
   }, []);
 
   const refreshFiles = useCallback(async () => {
+    if (refreshingFiles) return;
+    setRefreshingFiles(true);
     try {
       setFiles((await api.files()).files);
       setFilesError(null);
     } catch (err) {
       setFilesError(errorText(err));
+    } finally {
+      setRefreshingFiles(false);
     }
-  }, []);
+  }, [refreshingFiles]);
 
   useEffect(() => {
     void refreshConversations();
@@ -146,8 +153,8 @@ export default function AgentApp() {
             Archivos
           </button>
           <span className="ba-user" title={email}>{email}</span>
-          <button className="ba-pill" onClick={() => void signOut().then(() => (location.href = "/"))}>
-            Salir
+          <button className="ba-pill" disabled={signingOut} onClick={() => { if (signingOut) return; setSigningOut(true); void signOut().then(() => (location.href = "/")); }}>
+            {signingOut ? "Saliendo…" : "Salir"}
           </button>
         </div>
       </header>
@@ -194,9 +201,9 @@ export default function AgentApp() {
         <aside className="ba-files" aria-label="Archivos de la organización">
           <div className="ba-files-head">
             <span>Archivos de tu organización</span>
-            <button className="ba-icon-btn" onClick={() => void refreshFiles()} aria-label="Actualizar">↻</button>
+            <button className="ba-icon-btn" disabled={refreshingFiles} onClick={() => void refreshFiles()} aria-label="Actualizar">{refreshingFiles ? "…" : "↻"}</button>
           </div>
-          <FileTree files={files} error={filesError} onOpen={(p) => void api.file(p).then(setOpenFile, (e) => setFilesError(errorText(e)))} />
+          <FileTree files={files} error={filesError} loading={loadingFile} onOpen={(p) => { if (loadingFile) return; setLoadingFile(true); void api.file(p).then(setOpenFile, (e) => setFilesError(errorText(e))).finally(() => setLoadingFile(false)); }} />
         </aside>
       </div>
 
@@ -291,7 +298,7 @@ function Composer({ value, onChange, onSend, disabled }: { value: string; onChan
   );
 }
 
-function FileTree({ files, error, onOpen }: { files: WorkspaceFile[] | null; error: string | null; onOpen: (path: string) => void }) {
+function FileTree({ files, error, loading, onOpen }: { files: WorkspaceFile[] | null; error: string | null; loading?: boolean; onOpen: (path: string) => void }) {
   const groups = useMemo(() => {
     const byFolder = new Map<string, WorkspaceFile[]>();
     for (const f of files ?? []) {
@@ -312,7 +319,7 @@ function FileTree({ files, error, onOpen }: { files: WorkspaceFile[] | null; err
         <section key={folder || "_root"}>
           {folder && <h3>{folder}</h3>}
           {list.map((f) => (
-            <button key={f.path} className="ba-file" onClick={() => onOpen(f.path)} title={f.path}>
+            <button key={f.path} className="ba-file" disabled={loading} onClick={() => onOpen(f.path)} title={f.path}>
               <span className="ba-mono">{folder ? f.path.slice(folder.length + 1) : f.path}</span>
               <span className="ba-muted">{formatSize(f.size)}</span>
             </button>
