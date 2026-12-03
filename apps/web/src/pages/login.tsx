@@ -142,10 +142,24 @@ export default function Login() {
   }
 
   async function passkeySignIn() {
+    if (busy) return;
+    setBusy(true);
     setError(null);
     const { error } = await authClient.signIn.passkey();
-    if (error) return setError("No encontramos una passkey para este dispositivo. Ingresá con tu mail.");
+    if (error) {
+      setBusy(false);
+      return setError("No encontramos una passkey para este dispositivo. Ingresá con tu mail.");
+    }
     window.location.href = "/app";
+  }
+
+  async function oauthSignIn(provider: "google" | "microsoft") {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    await signIn.social({ provider, callbackURL: appCallbackURL(), errorCallbackURL: loginErrorURL() });
+    // If we're still here, something failed
+    setBusy(false);
   }
 
   if (step === "offer-passkey") {
@@ -262,14 +276,15 @@ export default function Login() {
             <div className="au-or">o</div>
             <div className="au-alt">
               {supportsPasskeys() && (
-                <button className="au-btn ghost" onClick={() => void passkeySignIn()}>
+                <button className="au-btn ghost" disabled={busy} onClick={() => void passkeySignIn()}>
                   Ingresar con passkey
                 </button>
               )}
               {providers.google && (
                 <button
                   className="au-btn ghost"
-                  onClick={() => void signIn.social({ provider: "google", callbackURL: appCallbackURL(), errorCallbackURL: loginErrorURL() })}
+                  disabled={busy}
+                  onClick={() => void oauthSignIn("google")}
                 >
                   Ingresar con Google
                 </button>
@@ -277,7 +292,8 @@ export default function Login() {
               {providers.microsoft && (
                 <button
                   className="au-btn ghost"
-                  onClick={() => void signIn.social({ provider: "microsoft", callbackURL: appCallbackURL(), errorCallbackURL: loginErrorURL() })}
+                  disabled={busy}
+                  onClick={() => void oauthSignIn("microsoft")}
                 >
                   Ingresar con Microsoft
                 </button>
