@@ -2852,7 +2852,7 @@ function EvaluationStage({
         {evaluation.statusError && <p role="alert" className="ws-note">No pudimos leer el estado de la corrida. <button className="ws-link" disabled={evaluation.loading} onClick={() => void evaluation.reload()}>Actualizar estado</button></p>}
         {analysisError && <p role="alert" className="ws-note">No pudimos cargar los resultados. <button className="ws-link" disabled={analysisLoading} onClick={retryAnalysis}>Reintentar análisis</button></p>}
         {evaluation.error && <div role="alert" className="ws-note"><p>{evaluation.failure?.kind === "report" && evaluation.failure.code !== "no_runs" && evaluationRecovery(evaluation.failure.code).target !== "status" ? <>No se pudo iniciar el informe. <button disabled={running} className="ws-link" onClick={() => void evaluation.startReport()}>Reintentar informe</button></> : <RecoveryAction action={evaluationRecovery(evaluation.failure?.code)} onRecover={recover} />}</p><details><summary>Detalle técnico</summary>{evaluation.error}</details></div>}
-        {evaluation.evaluation && <EvaluationProgress bench={bench} ev={evaluation.evaluation} catalog={catalog} onReport={() => void evaluation.startReport()} onRecover={recover} />}
+        {evaluation.evaluation && <EvaluationProgress bench={bench} ev={evaluation.evaluation} catalog={catalog} onReport={() => void evaluation.startReport()} onRecover={recover} reportDisabled={running} />}
         {board.map((r, i) => {
           const s = r.result.summary;
           const bad = s.invalid_outputs + s.execution_errors;
