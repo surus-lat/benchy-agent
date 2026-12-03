@@ -47,6 +47,7 @@ import {
 } from "./library-data";
 import { fetchProcesses } from "./processes";
 import { ApiError } from "./data";
+import { useAction } from "@/lib/use-action";
 import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuTrigger } from "@/components/ui/context-menu";
 import "./workspace.css";
 import { Tour, tourAnchorRef } from "./tour";
@@ -368,8 +369,9 @@ export default function Workspace({ slug, stage: stageParam }: { slug: string; s
    * reindexes the runs and the review that reference it (the runs then read as
    * "de una versión anterior del examen" until a new one runs), so the delete
    * happens server-side and we re-read the files instead of editing them here.
+   * Wrapped with useAction for synchronous guard against double-clicks.
    */
-  const deleteQuestion = async (question: Question) => {
+  const { run: deleteQuestion, pending: deletingQuestion } = useAction(async (question: Question) => {
     try {
       await api.removeQuestion(slug, question.index + 1);
     } catch (err) {
@@ -379,7 +381,42 @@ export default function Workspace({ slug, stage: stageParam }: { slug: string; s
     pushEvent({ who: "Vos", path: question.num, change: "pregunta borrada", open: () => go("autoria") });
     setQIndex((i) => Math.max(0, Math.min(i > question.index ? i - 1 : i, qs.length - 2)));
     await Promise.all([exam.reload(), refresh()]);
-  };
+  });
+
+  /**
+   * Run the quality scoring pass with synchronous guard.
+   */
+  const { run: runQuality } = useAction(async () => {
+    setScoring(true);
+    try {
+      const r = await api.quality(bench.yamlPath);
+      if (!r.ok) exam.setError(`La calidad no pudo medirse: ${r.error.code} · ${r.error.message}`);
+      else pushEvent({ who: "Juez", path: "quality.json", change: `${qs.length} preguntas medidas`, open: () => go("autoria") });
+    } catch (err) {
+      exam.setError(errorText(err));
+    } finally {
+      setScoring(false);
+      await exam.reload();
+    }
+  });
+
+  /**
+   * Run the expert answer review pass with synchronous guard.
+   */
+  const { run: runReview } = useAction(async () => {
+    setReviewing(true);
+    try {
+      const r = await api.review(bench.yamlPath);
+      if (!r.ok) exam.setError(`La verificación no pudo correr: ${r.error.code} · ${r.error.message}`);
+      else pushEvent({ who: "Juez", path: "review.json", change: `${qs.length} claves verificadas`, open: () => go("autoria") });
+    } catch (err) {
+      exam.setError(errorText(err));
+    } finally {
+      setReviewing(false);
+      await exam.reload();
+    }
+  });
+
   const q = qs[Math.min(qIndex, Math.max(qs.length - 1, 0))];
   const approved = qs.filter((x) => x.status === "done").length;
   const papers = exam.sources;
@@ -594,32 +631,8 @@ export default function Workspace({ slug, stage: stageParam }: { slug: string; s
                 reviewing={reviewing}
                 ready={ready}
                 pushEvent={pushEvent}
-                onQuality={async () => {
-                  setScoring(true);
-                  try {
-                    const r = await api.quality(bench.yamlPath);
-                    if (!r.ok) exam.setError(`La calidad no pudo medirse: ${r.error.code} · ${r.error.message}`);
-                    else pushEvent({ who: "Juez", path: "quality.json", change: `${qs.length} preguntas medidas`, open: () => go("autoria") });
-                  } catch (err) {
-                    exam.setError(errorText(err));
-                  } finally {
-                    setScoring(false);
-                    await exam.reload();
-                  }
-                }}
-                onReview={async () => {
-                  setReviewing(true);
-                  try {
-                    const r = await api.review(bench.yamlPath);
-                    if (!r.ok) exam.setError(`La verificación no pudo correr: ${r.error.code} · ${r.error.message}`);
-                    else pushEvent({ who: "Juez", path: "review.json", change: `${qs.length} claves verificadas`, open: () => go("autoria") });
-                  } catch (err) {
-                    exam.setError(errorText(err));
-                  } finally {
-                    setReviewing(false);
-                    await exam.reload();
-                  }
-                }}
+                onQuality={runQuality}
+                onReview={runReview}
                 onApprove={(question) => {
                   const meta = [...exam.meta];
                   const who = me?.user.name?.trim() || me?.user.email || "vos";
@@ -634,6 +647,7 @@ export default function Workspace({ slug, stage: stageParam }: { slug: string; s
                 validPapers={validPapers}
                 onPapers={() => setPapersOpen(true)}
                 onDelete={deleteQuestion}
+                deleting={deletingQuestion}
                 onNext={() => go("evaluacion")}
                 onBatch={async (n) => {
                   const before = qs.length;
@@ -873,6 +887,7 @@ function Authoring({
   onBatch,
   onDraft,
   onDelete,
+  deleting,
   onNext,
 }: {
   exam: ExamState;
@@ -919,6 +934,8 @@ function Authoring({
   onBatch: (n: number) => void;
   onDraft: (q: Question) => void;
   onDelete: (q: Question) => void;
+  /** A delete is in flight: block all delete triggers. */
+  deleting: boolean;
   onNext: () => void;
 }) {
   const [search, setSearch] = useState("");
@@ -936,7 +953,7 @@ function Authoring({
   // A published benchmark reads the same, but its definition is frozen: what
   // changes is only what a new evaluation produces.
   const frozen = exam.frozen;
-  const blocked = locked || frozen;
+  const blocked = locked || frozen || deleting;
   const [writing, setWriting] = useState<number | null>(null);
   // Right-click on a question offers to delete it: the row becomes the confirmation.
   const [askDelete, setAskDelete] = useState<number | null>(null);
@@ -2783,7 +2800,7 @@ function EvaluationStage({
               })}
             </div>
           ))}
-          {catalogLoading ? <p className="ws-note">Verificando qué modelos están disponibles…</p> : catalogError || models.length === 0 ? <p className="ws-note" role="status">{catalogError ? "No pudimos cargar el catálogo." : "No hay modelos habilitados. Si persiste, pedile al administrador que revise el acceso del proveedor."}{" "}<button className="ws-link" onClick={reloadCatalog}>Actualizar modelos</button></p> : !models.some(m => selected.has(m)) && <p className="ws-note">Activá al menos un modelo de la lista para evaluar.</p>}
+          {catalogLoading ? <p className="ws-note">Verificando qué modelos están disponibles…</p> : catalogError || models.length === 0 ? <p className="ws-note" role="status">{catalogError ? "No pudimos cargar el catálogo." : "No hay modelos habilitados. Si persiste, pedile al administrador que revise el acceso del proveedor."}{" "}<button className="ws-link" disabled={catalogLoading} onClick={reloadCatalog}>Actualizar modelos</button></p> : !models.some(m => selected.has(m)) && <p className="ws-note">Activá al menos un modelo de la lista para evaluar.</p>}
         </div>
         {judgeSaving !== "idle" && <p className="ws-eval-warn stop" role="alert">{judgeSaving === "saving" ? "Guardando el juez…" : <>No se pudo guardar el juez elegido. <button className="ws-link" onClick={() => void pickJudge(judgePick)}>Reintentar guardado</button> o elegí otro juez.</>}</p>}
         {!bench.validation?.ok && <p className="ws-eval-warn stop">El examen no está listo para evaluar. <button className="ws-link" onClick={onReview}>Revisar examen</button></p>}
