@@ -5,6 +5,7 @@ import { usePlatform, type BenchSummary } from "./store";
 import { useRunResults, type EvaluationState, type ExamState } from "./use-exam";
 import { hasDesign } from "./exam-model";
 import { useAnalysis } from "./results";
+import { useAction } from "@/lib/use-action";
 
 // 06 · Publicación: what the results mean once they are told — the findings
 // report (report.md: the agent writes it on its own when an evaluation ends,
@@ -249,16 +250,17 @@ function PublishView({ bench, exam, openExam, mcExam, go }: { bench: BenchSummar
     { ok: !!bench.validation?.ok, label: bench.validation?.ok ? "El benchmark compila (benchy_validate)" : "El benchmark no compila todavía", go: "autoria" as PubStage, goLabel: "Preguntas" },
   ];
   const missing = checks.filter((c) => !c.ok && !c.soft);
-  const busy = exam.publicationBusy;
+  const examBusy = exam.publicationBusy;
 
-  const doPublish = async () => {
+  const { run: doPublish, pending: publishing } = useAction(async () => {
     if (await exam.publish(note)) setNote("");
     setConfirming(null);
-  };
-  const doRevert = async () => {
+  });
+  const { run: doRevert, pending: reverting } = useAction(async () => {
     await exam.revertPublication();
     setConfirming(null);
-  };
+  });
+  const busy = examBusy || publishing || reverting;
 
   const state = published
     ? `Está publicado como v${lastVersion}${pub?.at ? ` · ${since(new Date(pub.at).getTime() / 1000)} por ${pub.by ?? "alguien de la organización"}` : ""}. La copia congelada quedó en ${bench.slug}/published/v${lastVersion} y nada la cambia. Mientras esté publicada podés seguir evaluándolo y rehacer su informe; la definición no se edita.`
