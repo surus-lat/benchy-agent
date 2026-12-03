@@ -948,6 +948,7 @@ function Authoring({
   // CTA derivado del estado actual
   const ctaState = deriveQuestionsCta({ hasCriteria: !noCriteria, questions: qs, isOpenExam: openExam, reviewOutdated: exam.reviewOutdated });
   const isReading = reviewing || scoring;
+  const fromCta = useRef(false);
   const stageCta: StageCta = useMemo(() => {
     // Mientras corre la segunda lectura, el CTA queda deshabilitado y muestra "Leyendo…"
     if (isReading) {
@@ -970,6 +971,7 @@ function Authoring({
         label: "Segunda lectura",
         tip: "El juez mide la calidad de cada pregunta y verifica cada respuesta experta contra la rúbrica.",
         onClick: async () => {
+          fromCta.current = true;
           await onQuality();
           await onReview();
         },
@@ -995,14 +997,13 @@ function Authoring({
   }, [ctaState, onCriteria, onQuality, onReview, onNext, approved, ready, isReading]);
   useStageCta(setStageCta, stageCta);
 
-  // Al terminar la segunda lectura, si hay pendientes, abrir el modo de revisión de a una
+  // Al terminar la segunda lectura pedida desde el CTA, si hay pendientes, abrir
+  // el modo de a una. Solo la del CTA: la que dispara Aprobar en el editor no te saca de ahí.
   const wasReading = useRef(isReading);
   useEffect(() => {
-    if (wasReading.current && !isReading) {
-      // La lectura terminó; si quedan pendientes, abrir reviewMode
-      if (pending.length > 0) {
-        setReviewMode(true);
-      }
+    if (wasReading.current && !isReading && fromCta.current) {
+      fromCta.current = false;
+      if (pending.length > 0) setReviewMode(true);
     }
     wasReading.current = isReading;
   }, [isReading, pending.length]);
