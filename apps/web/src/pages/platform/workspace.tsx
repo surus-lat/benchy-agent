@@ -947,7 +947,18 @@ function Authoring({
 
   // CTA derivado del estado actual
   const ctaState = deriveQuestionsCta({ hasCriteria: !noCriteria, questions: qs, isOpenExam: openExam, reviewOutdated: exam.reviewOutdated });
+  const isReading = reviewing || scoring;
+  const fromCta = useRef(false);
   const stageCta: StageCta = useMemo(() => {
+    // Mientras corre la segunda lectura, el CTA queda deshabilitado y muestra "Leyendo…"
+    if (isReading) {
+      return {
+        label: "Leyendo…",
+        tip: "El juez está midiendo la calidad de cada pregunta y verificando las respuestas.",
+        disabled: true,
+        onClick: () => {},
+      };
+    }
     if (ctaState.action === "go-criteria") {
       return {
         label: "Ir a Criterios",
@@ -960,6 +971,7 @@ function Authoring({
         label: "Segunda lectura",
         tip: "El juez mide la calidad de cada pregunta y verifica cada respuesta experta contra la rúbrica.",
         onClick: async () => {
+          fromCta.current = true;
           await onQuality();
           await onReview();
         },
@@ -982,8 +994,19 @@ function Authoring({
       secondary: ready ? undefined : { label: "probar igual", onClick: onNext },
       onClick: onNext,
     };
-  }, [ctaState, onCriteria, onQuality, onReview, onNext, approved, ready]);
+  }, [ctaState, onCriteria, onQuality, onReview, onNext, approved, ready, isReading]);
   useStageCta(setStageCta, stageCta);
+
+  // Al terminar la segunda lectura pedida desde el CTA, si hay pendientes, abrir
+  // el modo de a una. Solo la del CTA: la que dispara Aprobar en el editor no te saca de ahí.
+  const wasReading = useRef(isReading);
+  useEffect(() => {
+    if (wasReading.current && !isReading && fromCta.current) {
+      fromCta.current = false;
+      if (pending.length > 0) setReviewMode(true);
+    }
+    wasReading.current = isReading;
+  }, [isReading, pending.length]);
 
   const term = search.trim().toLowerCase();
   const visible = qs.filter(
@@ -2668,7 +2691,9 @@ function EvaluationStage({
   const trialRun = board.length > 0 && (unapproved > 0 || anyStale);
 
   // Where to go from here, in the toolbar's corner: with no rubric the next
-  // step is writing it, otherwise reading what the run returned.
+  // step is writing it, otherwise running the evaluation. "Ir a Resultados"
+  // is the secondary only when there are runs.
+  const canRun = bench.validation?.ok && !running && !noCriteria && !catalogLoading && !catalogError && !!judge && judgeSaving === "idle" && models.some((m) => selected.has(m));
   useStageCta(setStageCta, noCriteria
     ? {
         label: "Ir a Criterios",
@@ -2676,11 +2701,13 @@ function EvaluationStage({
         onClick: onCriteria,
       }
     : {
-        label: "Ir a Resultados",
-        tip: board.length
-          ? "05 · Resultados. Lo que arrojó esta corrida: un bloque por modelo con sus métricas, el detalle de cada respuesta que dio, y la comparación entre modelos criterio por criterio."
-          : "05 · Resultados. Todavía no hay corridas: cuando termines una evaluación vas a ver acá los bloques de cada modelo y sus respuestas.",
-        onClick: onNext,
+        label: running ? "Evaluando…" : "Ejecutar evaluación",
+        tip: "Correr la evaluación con los modelos seleccionados.",
+        disabled: !canRun,
+        secondary: board.length > 0
+          ? { label: "Ir a Resultados", onClick: onNext }
+          : undefined,
+        onClick: () => void start(),
       });
   const start = useCallback(async () => {
     const chosen = models.filter((m) => selected.has(m));
@@ -2805,13 +2832,6 @@ function EvaluationStage({
           <span>
             {models.filter((m) => selected.has(m)).length} de {models.length} modelos en la próxima evaluación
           </span>
-          <button
-            className="ws-btn-dark sm"
-            disabled={!bench.validation?.ok || running || noCriteria || catalogLoading || !!catalogError || !judge || judgeSaving !== "idle" || !models.some((m) => selected.has(m))}
-            onClick={() => void start()}
-          >
-            {running ? "Evaluando…" : "Ejecutar evaluación"}
-          </button>
         </div>
       </div>
 

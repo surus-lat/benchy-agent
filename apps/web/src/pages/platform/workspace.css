@@ -107,7 +107,7 @@
 
 /* ---- Moments nav: three groups with stage state ---- */
 .ws-moments { display: flex; gap: 10px; margin-left: 8px; flex-wrap: wrap; align-items: stretch; }
-.ws-moment { display: flex; align-items: center; gap: 9px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper-2); min-width: 0; cursor: pointer; transition: background-color 150ms ease, border-color 150ms ease; }
+.ws-moment { position: relative; display: flex; align-items: center; gap: 9px; padding: 6px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper-2); min-width: 0; cursor: pointer; transition: background-color 150ms ease, border-color 150ms ease; }
 .ws-moment.on { border-color: var(--amber-line); background: var(--amber-soft); }
 .ws-moment.done { border-color: var(--ok-line); background: var(--ok-bg); }
 .ws-moment-n { font: 700 10.5px var(--mono); color: var(--faint); }
@@ -116,11 +116,13 @@
 .ws-moment-t { font: 700 12.5px var(--sans); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ws-moment.on .ws-moment-t, .ws-moment.done .ws-moment-t { color: var(--ink); }
 .ws-moment-ck { margin-left: auto; color: var(--ok); font-weight: 800; font-size: 12px; }
-.ws-moment-stages { display: flex; gap: 2px; }
-/* Collapsed state: hide stages by default, show on active moment, expanded, hover, and focus-within */
-.ws-moment:not(.on):not(.expanded) .ws-moment-stages { display: none; }
-.ws-moment:not(.on):not(.expanded):hover .ws-moment-stages,
-.ws-moment:not(.on):not(.expanded):focus-within .ws-moment-stages { display: flex; }
+/* Active moment: stages inline */
+.ws-moment.on .ws-moment-stages { display: flex; gap: 2px; }
+/* Inactive moment: stages as popover below, out of flow */
+.ws-moment:not(.on) .ws-moment-stages { display: none; position: absolute; top: 100%; left: 0; margin-top: 4px; padding: 6px 8px; gap: 2px; background: var(--paper-2); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--sh-pop); z-index: 10; }
+.ws-moment:not(.on).expanded .ws-moment-stages,
+.ws-moment:not(.on):hover .ws-moment-stages,
+.ws-moment:not(.on):focus-within .ws-moment-stages { display: flex; }
 .ws-stage-btn { display: flex; align-items: center; gap: 5px; border: 0; border-radius: 7px; padding: 4px 8px; font-size: 12px; white-space: nowrap; background: transparent; color: var(--ink-soft); }
 .ws-stage-btn:hover:not(.on) { background: rgba(42, 46, 58, 0.06); }
 .ws-stage-btn.on { background: var(--ink); color: #fff; }

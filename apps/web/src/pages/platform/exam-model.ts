@@ -615,12 +615,13 @@ export function deriveQuestionsCta(params: {
   // examen abierto con respuestas sin segunda lectura → "Segunda lectura"
   // (solo cuenta preguntas que no están aprobadas)
   // Also trigger when reviewOutdated (the rubric changed) or any question is stale
+  // A review with error does NOT count as done: the judge couldn't read it.
   const needsReview =
     isOpenExam &&
     questions.length > 0 &&
     (reviewOutdated ||
       questions.some((q) => q.stale) ||
-      questions.some((q) => q.status !== "done" && q.review === null && q.text.trim() && q.answer.trim()));
+      questions.some((q) => q.status !== "done" && (!q.review || q.review.error) && q.text.trim() && q.answer.trim()));
   if (needsReview) {
     return { action: "second-reading" };
   }
