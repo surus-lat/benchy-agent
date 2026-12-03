@@ -104,6 +104,7 @@ export function SourcesStage({
   const picked = pickedFromSources(list);
   const chosen = useMemo(() => new Set(picked.map((p) => p.id)), [picked]);
   const busy = new Set(reading.map((p) => p.id));
+  const [adding, setAdding] = useState<Set<number>>(new Set());
   const cov = coverage(list);
   const readingAll = reading.length + list.filter((s) => s.status === "reading").length;
 
@@ -153,7 +154,7 @@ export function SourcesStage({
   // sources.json, a new one goes in through the store (its reading card shows
   // atop the collection while the agent reads the PDF).
   const toggle = async (p: PickedPaper) => {
-    if (removing !== null) return;
+    if (removing !== null || adding.has(p.id)) return;
     if (frozen) {
       setError(PUBLISHED_NOTE);
       return;
@@ -164,6 +165,7 @@ export function SourcesStage({
       return;
     }
     if (busy.has(p.id)) return;
+    setAdding((s) => new Set(s).add(p.id));
     setError(null);
     try {
       const r = await addSource(bench, { id: p.id, title: p.title, hasPdf: p.hasPdf ?? true });
@@ -171,6 +173,8 @@ export function SourcesStage({
       else setError(`«${p.title.slice(0, 60)}»: ${libraryErrorText(r.error.code)}`);
     } catch (err) {
       setError(err instanceof ApiError && !err.code.startsWith("AGENT") && err.code !== "NETWORK" ? libraryErrorText(err.code) : errorText(err));
+    } finally {
+      setAdding((s) => { const n = new Set(s); n.delete(p.id); return n; });
     }
   };
 
@@ -313,6 +317,7 @@ export function SourcesStage({
         keywords={design.keywords}
         chosen={chosen}
         busyIds={busy}
+        addingIds={adding}
         frozen={frozen}
         onToggle={(p) => void toggle(p)}
         toggleError={error}
@@ -338,6 +343,7 @@ function LibrarySearch({
   keywords,
   chosen,
   busyIds,
+  addingIds,
   frozen,
   onToggle,
   toggleError,
@@ -349,6 +355,8 @@ function LibrarySearch({
   keywords: string[];
   chosen: ReadonlySet<number>;
   busyIds: ReadonlySet<number>;
+  /** Papers currently being added (async in flight). */
+  addingIds: ReadonlySet<number>;
   /** The benchmark is published: its papers are part of what was published. */
   frozen: boolean;
   onToggle: (p: PickedPaper) => void;
@@ -531,6 +539,7 @@ function LibrarySearch({
             {rows.map((h) => {
               const isIn = chosen.has(h.id);
               const isBusy = busyIds.has(h.id);
+              const isAdding = addingIds.has(h.id);
               const paper: PickedPaper = { id: h.id, title: h.title, creators: h.creators, year: h.year, hasPdf: h.hasPdf };
               // With several searches in the box, each paper says which one brought it.
               const via = "via" in h ? h.via : [];
@@ -551,8 +560,8 @@ function LibrarySearch({
                     {h.excerpt ? <span className="x clamp2">{h.excerpt}</span> : null}
                   </div>
                   <div className="side">
-                    {isBusy ? (
-                      <span className="ws-fnt-reading">{h.hasPdf ? "leyendo el PDF…" : "agregando…"}</span>
+                    {isBusy || isAdding ? (
+                      <span className="ws-fnt-reading">{isBusy && h.hasPdf ? "leyendo el PDF…" : "agregando…"}</span>
                     ) : (
                       <button
                         className="ws-fnt-pick"
