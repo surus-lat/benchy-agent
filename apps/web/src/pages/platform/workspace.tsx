@@ -2690,7 +2690,9 @@ function EvaluationStage({
   const trialRun = board.length > 0 && (unapproved > 0 || anyStale);
 
   // Where to go from here, in the toolbar's corner: with no rubric the next
-  // step is writing it, otherwise reading what the run returned.
+  // step is writing it, otherwise running the evaluation. "Ir a Resultados"
+  // is the secondary only when there are runs.
+  const canRun = bench.validation?.ok && !running && !noCriteria && !catalogLoading && !catalogError && !!judge && judgeSaving === "idle" && models.some((m) => selected.has(m));
   useStageCta(setStageCta, noCriteria
     ? {
         label: "Ir a Criterios",
@@ -2698,11 +2700,13 @@ function EvaluationStage({
         onClick: onCriteria,
       }
     : {
-        label: "Ir a Resultados",
-        tip: board.length
-          ? "05 · Resultados. Lo que arrojó esta corrida: un bloque por modelo con sus métricas, el detalle de cada respuesta que dio, y la comparación entre modelos criterio por criterio."
-          : "05 · Resultados. Todavía no hay corridas: cuando termines una evaluación vas a ver acá los bloques de cada modelo y sus respuestas.",
-        onClick: onNext,
+        label: running ? "Evaluando…" : "Ejecutar evaluación",
+        tip: "Correr la evaluación con los modelos seleccionados.",
+        disabled: !canRun,
+        secondary: board.length > 0
+          ? { label: "Ir a Resultados", onClick: onNext }
+          : undefined,
+        onClick: () => void start(),
       });
   const start = useCallback(async () => {
     const chosen = models.filter((m) => selected.has(m));
@@ -2827,13 +2831,6 @@ function EvaluationStage({
           <span>
             {models.filter((m) => selected.has(m)).length} de {models.length} modelos en la próxima evaluación
           </span>
-          <button
-            className="ws-btn-dark sm"
-            disabled={!bench.validation?.ok || running || noCriteria || catalogLoading || !!catalogError || !judge || judgeSaving !== "idle" || !models.some((m) => selected.has(m))}
-            onClick={() => void start()}
-          >
-            {running ? "Evaluando…" : "Ejecutar evaluación"}
-          </button>
         </div>
       </div>
 
