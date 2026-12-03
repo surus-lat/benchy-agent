@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, useRef } from "react";
 import { adminApi, type AdminOrg, type AdminUser, type AdminInvite, type AdminAccessRequest, type AdminActivity } from "./admin-data";
 import { usePlatform } from "./store";
 import { setImpersonateOrg } from "./impersonate";
+import { useAction } from "@/lib/use-action";
 
 // Admin panel: org management, users, invites, access requests, and global
 // activity. Only visible to users in the surus org. Internal tooling — kept
@@ -57,7 +58,6 @@ function OrgsTab() {
   const [showForm, setShowForm] = useState(false);
   const [newName, setNewName] = useState("");
   const [newSlug, setNewSlug] = useState("");
-  const [creating, setCreating] = useState(false);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -71,19 +71,14 @@ function OrgsTab() {
 
   useEffect(() => { void load(); }, [load]);
 
-  async function createOrg() {
+  const { run: createOrg, pending: creating } = useAction(async () => {
     if (!newName.trim() || !newSlug.trim()) return;
-    setCreating(true);
-    try {
-      await adminApi.createOrg(newName.trim(), newSlug.trim().toLowerCase());
-      setNewName("");
-      setNewSlug("");
-      setShowForm(false);
-      await load();
-    } finally {
-      setCreating(false);
-    }
-  }
+    await adminApi.createOrg(newName.trim(), newSlug.trim().toLowerCase());
+    setNewName("");
+    setNewSlug("");
+    setShowForm(false);
+    await load();
+  });
 
   if (loading) return <p className="muted">Cargando…</p>;
 
@@ -144,8 +139,6 @@ function OrgRow({ org, expanded, onToggle, onReload }: { org: AdminOrg; expanded
   const [newDomain, setNewDomain] = useState("");
   const [endpointUrl, setEndpointUrl] = useState(org.endpoint?.baseUrl ?? "");
   const [endpointKey, setEndpointKey] = useState(org.endpoint?.apiKeyRef ?? "");
-  const [saving, setSaving] = useState(false);
-  const [domainBusy, setDomainBusy] = useState(false);
 
   useEffect(() => {
     if (expanded) {
@@ -156,49 +149,28 @@ function OrgRow({ org, expanded, onToggle, onReload }: { org: AdminOrg; expanded
     }
   }, [expanded, org]);
 
-  async function saveOrg() {
-    setSaving(true);
-    try {
-      await adminApi.updateOrg(org.id, { name: editName.trim(), slug: editSlug.trim() });
-      await onReload();
-    } finally {
-      setSaving(false);
-    }
-  }
+  const { run: saveOrg, pending: saving } = useAction(async () => {
+    await adminApi.updateOrg(org.id, { name: editName.trim(), slug: editSlug.trim() });
+    await onReload();
+  });
 
-  async function addDomain() {
-    if (!newDomain.trim() || domainBusy) return;
-    setDomainBusy(true);
-    try {
-      await adminApi.addDomain(org.id, newDomain.trim());
-      setNewDomain("");
-      await onReload();
-    } finally {
-      setDomainBusy(false);
-    }
-  }
+  const { run: addDomain, pending: domainBusy } = useAction(async () => {
+    if (!newDomain.trim()) return;
+    await adminApi.addDomain(org.id, newDomain.trim());
+    setNewDomain("");
+    await onReload();
+  });
 
-  async function removeDomain(domain: string) {
-    if (domainBusy) return;
-    setDomainBusy(true);
-    try {
-      await adminApi.removeDomain(org.id, domain);
-      await onReload();
-    } finally {
-      setDomainBusy(false);
-    }
-  }
+  const { run: removeDomain, pending: removingDomain } = useAction(async (domain: string) => {
+    await adminApi.removeDomain(org.id, domain);
+    await onReload();
+  });
 
-  async function saveEndpoint() {
+  const { run: saveEndpoint, pending: savingEndpoint } = useAction(async () => {
     if (!endpointUrl.trim() || !endpointKey.trim()) return;
-    setSaving(true);
-    try {
-      await adminApi.setEndpoint(org.id, endpointUrl.trim(), endpointKey.trim());
-      await onReload();
-    } finally {
-      setSaving(false);
-    }
-  }
+    await adminApi.setEndpoint(org.id, endpointUrl.trim(), endpointKey.trim());
+    await onReload();
+  });
 
   return (
     <>
@@ -239,7 +211,7 @@ function OrgRow({ org, expanded, onToggle, onReload }: { org: AdminOrg; expanded
               {org.domains.map((d) => (
                 <span key={d} className="bp-chip" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
                   {d}
-                  <button disabled={domainBusy} onClick={() => removeDomain(d)} style={{ border: 0, background: "none", cursor: "pointer", color: "var(--fail)", fontSize: 14, lineHeight: 1, padding: 0 }}>×</button>
+                  <button disabled={domainBusy || removingDomain} onClick={() => removeDomain(d)} style={{ border: 0, background: "none", cursor: "pointer", color: "var(--fail)", fontSize: 14, lineHeight: 1, padding: 0 }}>×</button>
                 </span>
               ))}
             </div>
@@ -249,6 +221,7 @@ function OrgRow({ org, expanded, onToggle, onReload }: { org: AdminOrg; expanded
                 onChange={(e) => setNewDomain(e.target.value)}
                 placeholder="unrn.edu.ar"
                 style={{ flex: 1, padding: "6px 10px", border: "1px solid var(--line)", borderRadius: 6, fontSize: 13, maxWidth: 260 }}
+                disabled={domainBusy}
                 onKeyDown={(e) => e.key === "Enter" && addDomain()}
               />
               <button className="btn-ghost" onClick={addDomain} disabled={domainBusy || !newDomain.trim()}>Agregar</button>
@@ -267,7 +240,7 @@ function OrgRow({ org, expanded, onToggle, onReload }: { org: AdminOrg; expanded
                 <label style={{ display: "block", fontSize: 12, color: "var(--muted)", marginBottom: 4 }}>Secret ref</label>
                 <input value={endpointKey} onChange={(e) => setEndpointKey(e.target.value)} placeholder="AGENT_KEY_ORG" style={{ width: "100%", padding: "6px 10px", border: "1px solid var(--line)", borderRadius: 6, fontSize: 13 }} />
               </div>
-              <button className="btn-ghost" disabled={saving || !endpointUrl.trim() || !endpointKey.trim()} onClick={saveEndpoint}>Guardar</button>
+              <button className="btn-ghost" disabled={saving || savingEndpoint || !endpointUrl.trim() || !endpointKey.trim()} onClick={saveEndpoint}>Guardar</button>
             </div>
           </div>
 
@@ -326,7 +299,6 @@ function InvitesTab() {
   const [newEmail, setNewEmail] = useState("");
   const [newOrgId, setNewOrgId] = useState("");
   const [newDays, setNewDays] = useState(7);
-  const [creating, setCreating] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -341,18 +313,13 @@ function InvitesTab() {
 
   useEffect(() => { void load(); }, [load]);
 
-  async function createInvite() {
+  const { run: createInvite, pending: creating } = useAction(async () => {
     if (!newEmail.trim() || !newOrgId) return;
-    setCreating(true);
-    try {
-      await adminApi.createInvite(newOrgId, newEmail.trim(), newDays);
-      setNewEmail("");
-      setShowForm(false);
-      await load();
-    } finally {
-      setCreating(false);
-    }
-  }
+    await adminApi.createInvite(newOrgId, newEmail.trim(), newDays);
+    setNewEmail("");
+    setShowForm(false);
+    await load();
+  });
 
   if (loading) return <p className="muted">Cargando…</p>;
 
