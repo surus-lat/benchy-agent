@@ -64,11 +64,21 @@ def exam_rows(source: Path, ir: dict) -> int:
         return sum(1 for line in fh if line.strip())
 
 
+MIN_MAX_TOKENS = 16000
+
+
 async def run_model(source: Path, ir: dict, model: str | None = None) -> dict:
     """Run the benchmark at `source` with `model` (or its own AI-system) and
     save the result under runs/. Raises BenchyError."""
     if model:
         ir = {**ir, "ai-system": {**ir["ai-system"], "model": model}}
+    # Reasoning models spend the budget thinking before they answer: at the 4096 the
+    # authoring skill writes, Grok 4.7 cut off 1 answer in 20 and lost it. Evaluating
+    # never runs with less than this; a benchmark that asks for more keeps it.
+    parameters = dict(ir["ai-system"].get("parameters") or {})
+    if (parameters.get("max_tokens") or 0) < MIN_MAX_TOKENS:
+        parameters["max_tokens"] = MIN_MAX_TOKENS
+        ir = {**ir, "ai-system": {**ir["ai-system"], "parameters": parameters}}
     system = ir["ai-system"]
     await check_models(ir)
     workspace = source.parent
