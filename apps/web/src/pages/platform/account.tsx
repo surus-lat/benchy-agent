@@ -14,6 +14,8 @@ export default function Account() {
   const [googleLinked, setGoogleLinked] = useState(false);
   const [googleEnabled, setGoogleEnabled] = useState(false);
   const [passkeyMsg, setPasskeyMsg] = useState<string | null>(null);
+  const [addingPasskey, setAddingPasskey] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   // The org's default judge: "" means none — each benchmark's own grader judges.
   const [judge, setJudge] = useState("");
   const [judgeLoaded, setJudgeLoaded] = useState("");
@@ -65,12 +67,18 @@ export default function Account() {
   }
 
   async function addPasskey() {
+    if (addingPasskey) return;
+    setAddingPasskey(true);
     setPasskeyMsg(null);
-    const { error } = await authClient.passkey.addPasskey({ name: "benchy agent" });
-    if (error) return setPasskeyMsg("No se pudo guardar la passkey en este dispositivo.");
-    const { data } = await authClient.passkey.listUserPasskeys();
-    setPasskeys(data?.length ?? 0);
-    setPasskeyMsg("Passkey guardada.");
+    try {
+      const { error } = await authClient.passkey.addPasskey({ name: "benchy agent" });
+      if (error) return setPasskeyMsg("No se pudo guardar la passkey en este dispositivo.");
+      const { data } = await authClient.passkey.listUserPasskeys();
+      setPasskeys(data?.length ?? 0);
+      setPasskeyMsg("Passkey guardada.");
+    } finally {
+      setAddingPasskey(false);
+    }
   }
 
   return (
@@ -153,8 +161,8 @@ export default function Account() {
             Passkey
             {passkeys ? <span className="muted" style={{ fontSize: 13 }}> · {passkeys} guardada{passkeys === 1 ? "" : "s"}</span> : null}
           </span>
-          <button className="btn-ghost" onClick={() => void addPasskey()}>
-            {passkeys ? "Agregar otra" : "Agregar passkey"}
+          <button className="btn-ghost" disabled={addingPasskey} onClick={() => void addPasskey()}>
+            {addingPasskey ? "Guardando…" : passkeys ? "Agregar otra" : "Agregar passkey"}
           </button>
         </div>
         {passkeyMsg && <p className="body" style={{ margin: 0, padding: "0 22px 12px", fontSize: 13 }}>{passkeyMsg}</p>}
@@ -190,8 +198,8 @@ export default function Account() {
         </div>
       </div>
 
-      <button className="pill" style={{ alignSelf: "flex-start", padding: "8px 18px" }} onClick={() => void signOut().then(() => (location.href = "/"))}>
-        Salir
+      <button className="pill" style={{ alignSelf: "flex-start", padding: "8px 18px" }} disabled={signingOut} onClick={() => { if (signingOut) return; setSigningOut(true); void signOut().then(() => (location.href = "/")); }}>
+        {signingOut ? "Saliendo…" : "Salir"}
       </button>
     </section>
   );
