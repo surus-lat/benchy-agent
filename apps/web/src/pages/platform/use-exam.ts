@@ -558,6 +558,7 @@ export function useEvaluation(bench: BenchSummary | undefined, onChange: () => v
   const [error, setError] = useState<string | null>(null);
   const [statusError, setStatusError] = useState<string | null>(null);
   const [failure, setFailure] = useState<{ kind: "evaluation" | "report"; code?: string } | null>(null);
+  const [loading, setLoading] = useState(false);
   const starting = useRef(false);
   const last = useRef<string | null>(null);
   const changed = useRef(onChange);
@@ -572,6 +573,7 @@ export function useEvaluation(bench: BenchSummary | undefined, onChange: () => v
 
   const load = useCallback(async () => {
     if (!path) return;
+    setLoading(true);
     try {
       const r = await api.evaluation(path);
       if (!r.ok) { setStatusError(r.error.message); return; }
@@ -579,6 +581,8 @@ export function useEvaluation(bench: BenchSummary | undefined, onChange: () => v
       take(r.evaluation);
     } catch (err) {
       setStatusError(errorText(err));
+    } finally {
+      setLoading(false);
     }
   }, [path, take]);
 
@@ -625,7 +629,7 @@ export function useEvaluation(bench: BenchSummary | undefined, onChange: () => v
   const start = useCallback((models: string[]) => (path ? begin(() => api.startEvaluation(path, models), "La evaluación", "evaluation") : Promise.resolve()), [path, begin]);
   const startReport = useCallback(() => (path ? begin(() => api.startReport(path), "El informe", "report") : Promise.resolve()), [path, begin]);
 
-  return { evaluation, active, error, statusError, failure, setError, start, startReport, reload: load };
+  return { evaluation, active, loading, error, statusError, failure, setError, start, startReport, reload: load };
 }
 
 export type EvaluationState = ReturnType<typeof useEvaluation>;

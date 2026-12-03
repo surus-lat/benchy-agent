@@ -2683,7 +2683,7 @@ function EvaluationStage({
   }
   const judgeName = (id: string) => catalog.find((c) => c.id === id)?.name ?? id;
   const results = useRunResults(bench);
-  const { analysis, error: analysisError, retry: retryAnalysis } = useAnalysis(bench);
+  const { analysis, error: analysisError, loading: analysisLoading, retry: retryAnalysis } = useAnalysis(bench);
   const board = rankedRuns(results, analysis);
   // Derived: trial run if there are unapproved questions OR any model's run is stale (different exam version).
   // This persists across reloads by deriving from data, not storing in state.
@@ -2784,7 +2784,7 @@ function EvaluationStage({
           ))}
           {catalogLoading ? <p className="ws-note">Verificando qué modelos están disponibles…</p> : catalogError || models.length === 0 ? <p className="ws-note" role="status">{catalogError ? "No pudimos cargar el catálogo." : "No hay modelos habilitados. Si persiste, pedile al administrador que revise el acceso del proveedor."}{" "}<button className="ws-link" onClick={reloadCatalog}>Actualizar modelos</button></p> : !models.some(m => selected.has(m)) && <p className="ws-note">Activá al menos un modelo de la lista para evaluar.</p>}
         </div>
-        {judgeSaving === "error" && <p className="ws-eval-warn stop" role="alert">No se pudo guardar el juez elegido. <button className="ws-link" onClick={() => void pickJudge(judgePick)}>Reintentar guardado</button> o elegí otro juez.</p>}
+        {judgeSaving !== "idle" && <p className="ws-eval-warn stop" role="alert">{judgeSaving === "saving" ? "Guardando el juez…" : <>No se pudo guardar el juez elegido. <button className="ws-link" onClick={() => void pickJudge(judgePick)}>Reintentar guardado</button> o elegí otro juez.</>}</p>}
         {!bench.validation?.ok && <p className="ws-eval-warn stop">El examen no está listo para evaluar. <button className="ws-link" onClick={onReview}>Revisar examen</button></p>}
         {judgeLoadError && <p className="ws-eval-warn stop" role="alert">No pudimos leer la configuración del juez. <button className="ws-link" onClick={() => setJudgeAttempt(n => n + 1)}>Volver a cargar el juez</button></p>}
         {judge && (
@@ -2848,8 +2848,8 @@ function EvaluationStage({
                 : "Ahora el examen está aprobado: volvé a evaluar para un resultado válido."}
           </p>
         )}
-        {evaluation.statusError && <p role="alert" className="ws-note">No pudimos leer el estado de la corrida. <button className="ws-link" onClick={() => void evaluation.reload()}>Actualizar estado</button></p>}
-        {analysisError && <p role="alert" className="ws-note">No pudimos cargar los resultados. <button className="ws-link" onClick={retryAnalysis}>Reintentar análisis</button></p>}
+        {evaluation.statusError && <p role="alert" className="ws-note">No pudimos leer el estado de la corrida. <button className="ws-link" disabled={evaluation.loading} onClick={() => void evaluation.reload()}>Actualizar estado</button></p>}
+        {analysisError && <p role="alert" className="ws-note">No pudimos cargar los resultados. <button className="ws-link" disabled={analysisLoading} onClick={retryAnalysis}>Reintentar análisis</button></p>}
         {evaluation.error && <div role="alert" className="ws-note"><p>{evaluation.failure?.kind === "report" && evaluation.failure.code !== "no_runs" && evaluationRecovery(evaluation.failure.code).target !== "status" ? <>No se pudo iniciar el informe. <button disabled={running} className="ws-link" onClick={() => void evaluation.startReport()}>Reintentar informe</button></> : <RecoveryAction action={evaluationRecovery(evaluation.failure?.code)} onRecover={recover} />}</p><details><summary>Detalle técnico</summary>{evaluation.error}</details></div>}
         {evaluation.evaluation && <EvaluationProgress bench={bench} ev={evaluation.evaluation} catalog={catalog} onReport={() => void evaluation.startReport()} onRecover={recover} />}
         {board.map((r, i) => {
@@ -3053,7 +3053,7 @@ function AgentWindow({
                 Escribí los criterios de evaluación
               </button>
             ) : (
-              <button onClick={onRun}>
+              <button disabled={chat.pending} onClick={onRun}>
                 Corré la evaluación
               </button>
             )}
