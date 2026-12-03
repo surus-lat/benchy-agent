@@ -67,6 +67,8 @@ export default function Login() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(readCallbackError);
   const signedInHere = useRef(false);
+  // Guard síncrono para prevenir doble-clic antes de que React re-renderice
+  const inFlight = useRef(false);
 
   // A visitor who already holds a session goes straight to the app — except
   // right after signing in here, when we may first offer a passkey.
@@ -94,13 +96,19 @@ export default function Login() {
 
   async function sendCode(e: React.FormEvent) {
     e.preventDefault();
+    if (inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     setError(null);
-    const { error } = await authClient.emailOtp.sendVerificationOtp({ email, type: "sign-in" });
-    setBusy(false);
-    if (error) return setError(error.message ?? "No pudimos enviar el código. Probá de nuevo.");
-    setCode("");
-    setStep("code");
+    try {
+      const { error } = await authClient.emailOtp.sendVerificationOtp({ email, type: "sign-in" });
+      if (error) return setError(error.message ?? "No pudimos enviar el código. Probá de nuevo.");
+      setCode("");
+      setStep("code");
+    } finally {
+      inFlight.current = false;
+      setBusy(false);
+    }
   }
 
   async function verifyCode(e: React.FormEvent) {
@@ -130,15 +138,21 @@ export default function Login() {
   }
 
   async function addPasskey() {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setBusy(true);
     setError(null);
-    const { error } = await authClient.passkey.addPasskey({ name: "benchy agent" });
-    if (error) {
-      console.warn("passkey registration failed", error);
+    try {
+      const { error } = await authClient.passkey.addPasskey({ name: "benchy agent" });
+      if (error) {
+        console.warn("passkey registration failed", error);
+        return setError("No se pudo guardar. Podés hacerlo la próxima vez.");
+      }
+      window.location.href = "/app";
+    } finally {
+      inFlight.current = false;
       setBusy(false);
-      return setError("No se pudo guardar. Podés hacerlo la próxima vez.");
     }
-    window.location.href = "/app";
   }
 
   async function passkeySignIn() {
