@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useMemo, useRef, useState, type FormEvent } from "react";
 import { useLocation } from "wouter";
 import { api, ApiError, errorText, spellcheckFor } from "./data";
 import { serializeDesign, serializeMeta, EMPTY_DESIGN } from "./exam-model";
@@ -25,6 +25,8 @@ export function NewBench() {
   const [language, setLanguage] = useState("es");
   const [state, setState] = useState<"idle" | "creating">("idle");
   const [error, setError] = useState<string | null>(null);
+  // Guard síncrono para prevenir doble submit
+  const inFlight = useRef(false);
 
   // Auto-suggest name from purpose if the user hasn't manually edited it
   const suggestedName = suggestNameFromPurpose(purpose);
@@ -47,7 +49,8 @@ export function NewBench() {
 
   const create = async (e: FormEvent) => {
     e.preventDefault();
-    if (!displayName.trim() || state !== "idle") return;
+    if (!displayName.trim() || inFlight.current) return;
+    inFlight.current = true;
     setState("creating");
     setError(null);
     try {
@@ -82,6 +85,8 @@ export function NewBench() {
     } catch (err) {
       setError(errorText(err));
       setState("idle");
+    } finally {
+      inFlight.current = false;
     }
   };
 

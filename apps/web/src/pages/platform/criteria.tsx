@@ -799,6 +799,8 @@ function CriteriaEditor({
   const [addedKeys, setAddedKeys] = useState<Set<string>>(new Set());
   const [savedKeys, setSavedKeys] = useState<Set<string>>(new Set());
   const [savingKey, setSavingKey] = useState<string | null>(null);
+  // Guard síncrono para prevenir doble-clic en guardar a biblioteca
+  const savingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
   const full = criteria.length >= MAX_CRITERIA;
   // The rubric belongs to the benchmark's definition: a published one is read here.
@@ -821,7 +823,8 @@ function CriteriaEditor({
   };
 
   const saveToLibrary = async (c: Criterion) => {
-    if (savingKey) return;
+    if (savingRef.current) return;
+    savingRef.current = true;
     setSavingKey(c.key);
     try {
       const r = await api.saveCriterion({
@@ -835,6 +838,7 @@ function CriteriaEditor({
     } catch {
       setError("No se pudo guardar el criterio en la biblioteca.");
     } finally {
+      savingRef.current = false;
       setSavingKey(null);
     }
   };
