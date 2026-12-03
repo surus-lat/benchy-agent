@@ -145,6 +145,7 @@ function OrgRow({ org, expanded, onToggle, onReload }: { org: AdminOrg; expanded
   const [endpointUrl, setEndpointUrl] = useState(org.endpoint?.baseUrl ?? "");
   const [endpointKey, setEndpointKey] = useState(org.endpoint?.apiKeyRef ?? "");
   const [saving, setSaving] = useState(false);
+  const [domainBusy, setDomainBusy] = useState(false);
 
   useEffect(() => {
     if (expanded) {
@@ -166,15 +167,26 @@ function OrgRow({ org, expanded, onToggle, onReload }: { org: AdminOrg; expanded
   }
 
   async function addDomain() {
-    if (!newDomain.trim()) return;
-    await adminApi.addDomain(org.id, newDomain.trim());
-    setNewDomain("");
-    await onReload();
+    if (!newDomain.trim() || domainBusy) return;
+    setDomainBusy(true);
+    try {
+      await adminApi.addDomain(org.id, newDomain.trim());
+      setNewDomain("");
+      await onReload();
+    } finally {
+      setDomainBusy(false);
+    }
   }
 
   async function removeDomain(domain: string) {
-    await adminApi.removeDomain(org.id, domain);
-    await onReload();
+    if (domainBusy) return;
+    setDomainBusy(true);
+    try {
+      await adminApi.removeDomain(org.id, domain);
+      await onReload();
+    } finally {
+      setDomainBusy(false);
+    }
   }
 
   async function saveEndpoint() {
@@ -227,7 +239,7 @@ function OrgRow({ org, expanded, onToggle, onReload }: { org: AdminOrg; expanded
               {org.domains.map((d) => (
                 <span key={d} className="bp-chip" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
                   {d}
-                  <button onClick={() => removeDomain(d)} style={{ border: 0, background: "none", cursor: "pointer", color: "var(--fail)", fontSize: 14, lineHeight: 1, padding: 0 }}>×</button>
+                  <button disabled={domainBusy} onClick={() => removeDomain(d)} style={{ border: 0, background: "none", cursor: "pointer", color: "var(--fail)", fontSize: 14, lineHeight: 1, padding: 0 }}>×</button>
                 </span>
               ))}
             </div>
@@ -239,7 +251,7 @@ function OrgRow({ org, expanded, onToggle, onReload }: { org: AdminOrg; expanded
                 style={{ flex: 1, padding: "6px 10px", border: "1px solid var(--line)", borderRadius: 6, fontSize: 13, maxWidth: 260 }}
                 onKeyDown={(e) => e.key === "Enter" && addDomain()}
               />
-              <button className="btn-ghost" onClick={addDomain} disabled={!newDomain.trim()}>Agregar</button>
+              <button className="btn-ghost" onClick={addDomain} disabled={domainBusy || !newDomain.trim()}>Agregar</button>
             </div>
           </div>
 
@@ -426,6 +438,7 @@ function InvitesTab() {
 function RequestsTab() {
   const [requests, setRequests] = useState<AdminAccessRequest[]>([]);
   const [loading, setLoading] = useState(true);
+  const [updating, setUpdating] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -439,8 +452,14 @@ function RequestsTab() {
   useEffect(() => { void load(); }, [load]);
 
   async function updateStatus(id: string, status: "invited" | "declined") {
-    await adminApi.updateAccessRequest(id, status);
-    await load();
+    if (updating) return;
+    setUpdating(id);
+    try {
+      await adminApi.updateAccessRequest(id, status);
+      await load();
+    } finally {
+      setUpdating(null);
+    }
   }
 
   if (loading) return <p className="muted">Cargando…</p>;
@@ -469,10 +488,10 @@ function RequestsTab() {
           <span style={{ display: "flex", gap: 6 }}>
             {r.status === "pending" && (
               <>
-                <button className="btn-ghost" style={{ fontSize: 12, padding: "4px 10px" }} onClick={() => updateStatus(r.id, "invited")}>
-                  Invitar
+                <button className="btn-ghost" disabled={updating === r.id} style={{ fontSize: 12, padding: "4px 10px" }} onClick={() => updateStatus(r.id, "invited")}>
+                  {updating === r.id ? "…" : "Invitar"}
                 </button>
-                <button className="btn-ghost" style={{ fontSize: 12, padding: "4px 10px", color: "var(--fail)" }} onClick={() => updateStatus(r.id, "declined")}>
+                <button className="btn-ghost" disabled={updating === r.id} style={{ fontSize: 12, padding: "4px 10px", color: "var(--fail)" }} onClick={() => updateStatus(r.id, "declined")}>
                   Rechazar
                 </button>
               </>
