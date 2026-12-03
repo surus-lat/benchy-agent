@@ -105,6 +105,8 @@ export function SourcesStage({
   const chosen = useMemo(() => new Set(picked.map((p) => p.id)), [picked]);
   const busy = new Set(reading.map((p) => p.id));
   const [adding, setAdding] = useState<Set<number>>(new Set());
+  // Guard síncrono para prevenir race entre el check y el setAdding
+  const addingRef = useRef<Set<number>>(new Set());
   const cov = coverage(list);
   const readingAll = reading.length + list.filter((s) => s.status === "reading").length;
 
@@ -154,7 +156,8 @@ export function SourcesStage({
   // sources.json, a new one goes in through the store (its reading card shows
   // atop the collection while the agent reads the PDF).
   const toggle = async (p: PickedPaper) => {
-    if (removing !== null || adding.has(p.id)) return;
+    // Guard síncrono con ref para prevenir race condition de doble-clic
+    if (removing !== null || addingRef.current.has(p.id)) return;
     if (frozen) {
       setError(PUBLISHED_NOTE);
       return;
@@ -165,6 +168,8 @@ export function SourcesStage({
       return;
     }
     if (busy.has(p.id)) return;
+    // Marcar inmediatamente en el ref antes de cualquier async
+    addingRef.current.add(p.id);
     setAdding((s) => new Set(s).add(p.id));
     setError(null);
     try {
@@ -174,6 +179,7 @@ export function SourcesStage({
     } catch (err) {
       setError(err instanceof ApiError && !err.code.startsWith("AGENT") && err.code !== "NETWORK" ? libraryErrorText(err.code) : errorText(err));
     } finally {
+      addingRef.current.delete(p.id);
       setAdding((s) => { const n = new Set(s); n.delete(p.id); return n; });
     }
   };
