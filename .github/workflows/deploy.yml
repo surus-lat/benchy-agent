@@ -9,11 +9,12 @@ name: Deploy
 #
 # The per-org agents run on AWS ECS Fargate (cluster benchy): the agent job
 # builds the image, pushes it to ECR and forces a new deployment of
-# agent-surus, agent-conicet and agent-untref. AWS access is OIDC
+# every service named in the repo variable AGENT_SERVICES (kept out of the public
+# code on purpose). AWS access is OIDC
 # (role benchy-agent-github-deploy), no stored keys.
 #
 # Secrets: CLOUDFLARE_API_TOKEN, LLM_CLIENT_DEPLOY_KEY.
-# Variables: CLOUDFLARE_ACCOUNT_ID. Secrets never reach
+# Variables: CLOUDFLARE_ACCOUNT_ID, AGENT_SERVICES (space-separated ECS service names). Secrets never reach
 # pull requests from forks: this runs only on pushes to main and by hand.
 
 on:
@@ -133,6 +134,7 @@ jobs:
       contents: read
     env:
       ECR_IMAGE: 354918377724.dkr.ecr.us-east-1.amazonaws.com/benchy-agent
+      AGENT_SERVICES: ${{ vars.AGENT_SERVICES }}
     steps:
       - uses: actions/checkout@v4
       - name: Vendor the llm-client wheel
@@ -187,7 +189,7 @@ jobs:
           docker tag benchy-agent "$ECR_IMAGE:img-$ID"
           docker push "$ECR_IMAGE:latest"
           docker push "$ECR_IMAGE:img-$ID"
-      - name: Redeploy the three agents
+      - name: Redeploy the agents
         # Task definitions pin the image by digest (Fase 0), so a plain
         # force-new-deployment would redeploy the OLD digest. Resolve the
         # digest just pushed, register a fresh task-def revision per service
@@ -196,13 +198,15 @@ jobs:
           DIGEST=$(aws ecr describe-images --repository-name benchy-agent --image-ids imageTag=latest --query 'imageDetails[0].imageDigest' --output text)
           IMAGE="$ECR_IMAGE@$DIGEST"
           echo "deploying $IMAGE"
-          for SVC in agent-surus agent-conicet agent-untref; do
+          for N in $AGENT_SERVICES; do echo "::add-mask::$N"; echo "::add-mask::benchy-$N"; done
+          [ -n "$AGENT_SERVICES" ] || { echo "::error::repo variable AGENT_SERVICES is empty"; exit 1; }
+          for SVC in $AGENT_SERVICES; do
             aws ecs describe-task-definition --task-definition "$SVC" --query taskDefinition --no-cli-pager \
               | jq --arg IMG "$IMAGE" 'del(.taskDefinitionArn,.revision,.status,.requiresAttributes,.compatibilities,.registeredAt,.registeredBy) | .containerDefinitions[0].image = $IMG' > /tmp/td-$SVC.json
             REV=$(aws ecs register-task-definition --cli-input-json file:///tmp/td-$SVC.json --query 'taskDefinition.revision' --output text --no-cli-pager)
             aws ecs update-service --cluster benchy --service "$SVC" --task-definition "$SVC:$REV" --no-cli-pager --query 'service.serviceName' --output text
           done
-      - name: Assert the three agents come back healthy on the new revision
+      - name: Assert the agents come back healthy on the new revision
         # The services run minimumHealthyPercent=0, maximumPercent=100, so a
         # deploy stops the old task before the new one passes the ALB health
         # check (~5-9 min: task provisioning + gateway cold start). Poll each
@@ -211,10 +215,11 @@ jobs:
         # gate passes on old healthy targets while new ones crash-loop (issue #63).
         run: |
           declare -A EXPECTED
-          EXPECTED[agent-surus]=$(aws ecs describe-services --cluster benchy --services agent-surus --query 'services[0].deployments[?status==`PRIMARY`].taskDefinition' --output text | awk -F: '{print $NF}')
-          EXPECTED[agent-conicet]=$(aws ecs describe-services --cluster benchy --services agent-conicet --query 'services[0].deployments[?status==`PRIMARY`].taskDefinition' --output text | awk -F: '{print $NF}')
-          EXPECTED[agent-untref]=$(aws ecs describe-services --cluster benchy --services agent-untref --query 'services[0].deployments[?status==`PRIMARY`].taskDefinition' --output text | awk -F: '{print $NF}')
-          PENDING="agent-surus agent-conicet agent-untref"
+          for N in $AGENT_SERVICES; do echo "::add-mask::$N"; echo "::add-mask::benchy-$N"; done
+          for SVC in $AGENT_SERVICES; do
+            EXPECTED[$SVC]=$(aws ecs describe-services --cluster benchy --services "$SVC" --query 'services[0].deployments[?status==`PRIMARY`].taskDefinition' --output text | awk -F: '{print $NF}')
+          done
+          PENDING="$AGENT_SERVICES"
           DEADLINE=$((SECONDS + 1320))
           while [ -n "$PENDING" ] && [ "$SECONDS" -lt "$DEADLINE" ]; do
             STILL=""
@@ -236,4 +241,4 @@ jobs:
             echo "::error title=Deploy gate::services not converged to new revision after ~22 min: $PENDING"
             exit 1
           fi
-          echo "all three services converged to new revision and healthy"
+          echo "all services converged to new revision and healthy"

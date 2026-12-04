@@ -18,7 +18,7 @@ export type PubStage = "criterios" | "fuentes" | "autoria" | "evaluacion" | "res
 
 type Tab = "informe" | "publicar";
 
-/** "SURUS × CONICET"; just "SURUS" for SURUS itself. */
+/** "SURUS × <ORG>"; just "SURUS" for SURUS itself. */
 export function letterheadName(org?: string | null): string {
   const name = org?.trim();
   return !name || /^surus$/i.test(name) ? "SURUS" : `SURUS × ${name.toUpperCase()}`;

@@ -34,7 +34,7 @@ it("keeps one dated archive per org and carries on past a failing agent", async 
     org_down: agent(async () => {
       throw new HermesError("agent unreachable", 502);
     }),
-    org_conicet: agent(async () => new TextEncoder().encode("conicet-tar!").buffer as ArrayBuffer),
+    org_b: agent(async () => new TextEncoder().encode("org-b-tar!!!").buffer as ArrayBuffer),
     org_new: null,
   };
   const outcomes = await backupAll({
@@ -46,11 +46,11 @@ it("keeps one dated archive per org and carries on past a failing agent", async 
   expect(outcomes).toEqual([
     { orgId: "org_surus", ok: true, bytes: 9 },
     { orgId: "org_down", ok: false, error: "agent unreachable" },
-    { orgId: "org_conicet", ok: true, bytes: 12 },
+    { orgId: "org_b", ok: true, bytes: 12 },
     { orgId: "org_new", ok: false, error: "agent not provisioned" },
   ]);
-  expect(await env.BACKUPS.get("backup/org_conicet/2026-10-15.tar.gz")).toBe("conicet-tar!");
+  expect(await env.BACKUPS.get("backup/org_b/2026-10-15.tar.gz")).toBe("org-b-tar!!!");
   const { keys } = await env.BACKUPS.list({ prefix: "backup/" });
-  expect(keys.map((k) => k.name).sort()).toEqual(["backup/org_conicet/2026-10-15.tar.gz", "backup/org_surus/2026-10-15.tar.gz"]);
+  expect(keys.map((k) => k.name).sort()).toEqual(["backup/org_b/2026-10-15.tar.gz", "backup/org_surus/2026-10-15.tar.gz"]);
   expect(BACKUP_DAYS).toBeGreaterThanOrEqual(30);
 });

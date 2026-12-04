@@ -1,5 +1,3 @@
--- Point UNTREF org to its own dedicated agent (agent-untref)
--- The Worker reads env[apiKeyRef] at runtime, so AGENT_KEY_UNTREF must be
--- set as a Worker secret before this migration runs.
-INSERT INTO `orgAgentEndpoints` (`orgId`, `baseUrl`, `apiKeyRef`, `createdAt`)
-VALUES ('org_345db718739fd343', 'https://agent-untref.agents.getbenchy.lat', 'AGENT_KEY_UNTREF', 1793152933);
+-- Applied in production: an organization's agent endpoint. The data was moved out of this public repo and
+-- is managed by the admin panel; the file stays so the migration journal keeps its numbering.
+SELECT 1;

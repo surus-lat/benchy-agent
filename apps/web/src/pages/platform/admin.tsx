@@ -106,7 +106,7 @@ function OrgsTab() {
             <input
               value={newSlug}
               onChange={(e) => setNewSlug(e.target.value)}
-              placeholder="unrn"
+              placeholder="mi-organizacion"
               style={{ width: "100%", padding: "8px 12px", border: "1px solid var(--line)", borderRadius: 8, fontSize: 14 }}
             />
           </div>
@@ -219,7 +219,7 @@ function OrgRow({ org, expanded, onToggle, onReload }: { org: AdminOrg; expanded
               <input
                 value={newDomain}
                 onChange={(e) => setNewDomain(e.target.value)}
-                placeholder="unrn.edu.ar"
+                placeholder="universidad.edu.ar"
                 style={{ flex: 1, padding: "6px 10px", border: "1px solid var(--line)", borderRadius: 6, fontSize: 13, maxWidth: 260 }}
                 disabled={domainBusy}
                 onKeyDown={(e) => e.key === "Enter" && addDomain()}

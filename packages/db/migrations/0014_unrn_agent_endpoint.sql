@@ -1,3 +1,3 @@
--- Point UNRN org to the same agent as surus (same baseUrl, same key)
-INSERT INTO `orgAgentEndpoints` (`orgId`, `baseUrl`, `apiKeyRef`, `createdAt`)
-VALUES ("org_e188413528d8377d", "https://agent-surus.agents.getbenchy.lat", "AGENT_KEY_SURUS", 1793107055);
+-- Applied in production: an organization's agent endpoint. The data was moved out of this public repo and
+-- is managed by the admin panel; the file stays so the migration journal keeps its numbering.
+SELECT 1;
