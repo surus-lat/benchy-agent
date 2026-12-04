@@ -33,6 +33,7 @@ from benchy.errors import BenchyError
 from benchy.run import run
 
 import benchy_adapters
+from benchy_choice import letter_snapshot, with_instruction
 from benchy_metrics import failure_path, identity, quality
 from benchy_shared import check_models, model_slug, workspace
 
@@ -86,6 +87,7 @@ async def run_model(source: Path, ir: dict, model: str | None = None) -> dict:
     if rows > MAX_ROWS:
         raise BenchyError("runtime", "dataset_too_large", f"the exam has {rows} rows; the limit here is {MAX_ROWS}")
     adapter = benchy_adapters.for_system(ir, workspace)
+    with_instruction(adapter, ir)
     # A rubric benchmark is graded by its declared grader (scoring.grader).
     grader = benchy_adapters.for_grader(ir, workspace) if ir["scoring"].get("grader") else None
     exam = data.resolve_within(ir["data"]["path"], workspace, workspace, ["data", "path"])
@@ -99,6 +101,7 @@ async def run_model(source: Path, ir: dict, model: str | None = None) -> dict:
         snapshot.flush()
         snapshot_path = Path(snapshot.name)
         before = identity(ir, snapshot_path)
+        letter_snapshot(snapshot_path, ir)
         frozen = {**ir, "data": {**ir["data"], "path": str(snapshot_path.relative_to(workspace))}}
         result = await run(frozen, workspace, adapter, grader=grader)
     if not exam.is_file() or before != identity(ir, exam):

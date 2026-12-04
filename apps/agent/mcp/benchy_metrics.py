@@ -6,6 +6,8 @@ def exam_digest(ir):
     # Keep model/judge overrides separate from exam identity.
     config = {k: ir[k] for k in ('program', 'data')}
     config['scoring'] = {k: v for k, v in ir['scoring'].items() if k != 'grader'}
+    if any(d.get('route') for d in ir['scoring'].get('dimensions') or []):
+        config['multiple_choice'] = 'letter'  # runs scored before the letter fix are stale
     return hashlib.sha256(json.dumps(config, sort_keys=True).encode())
 
 
