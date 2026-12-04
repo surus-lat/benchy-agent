@@ -19,6 +19,7 @@ from pathlib import Path
 
 from benchy import data, score
 
+from benchy_choice import key_of
 from benchy_shared import CATALOG
 from benchy_metrics import exam_digest, failure_path, judge_key, mean as _mean, quality, valid_score
 
@@ -57,6 +58,21 @@ def _runs(folder: Path) -> list[tuple[str, Path, dict]]:
         if model not in newest or mtime > newest[model][0]:
             newest[model] = (mtime, file, result)
     return [(m, f, r) for m, (_, f, r) in newest.items()]
+
+
+def _with_letter(row: dict, answer: str) -> str:
+    """A multiple-choice key reads `b: <the option's text>`, which is what the model's letter points at."""
+    letter = key_of((row.get("input") or {}).get("options"), answer)
+    return f"{letter}: {answer}" if letter else answer
+
+
+def _with_option(row: dict, answer: str) -> str:
+    """The model's letter, spelled with the option it picked."""
+    options = (row.get("input") or {}).get("options")
+    pick = answer.strip().strip(".)").casefold()
+    if isinstance(options, dict) and pick in options:
+        return f"{pick}: {options[pick]}"
+    return answer
 
 
 def analyze(ir: dict, source: Path, answer_chars: int = 1500) -> dict:
@@ -101,7 +117,7 @@ def analyze(ir: dict, source: Path, answer_chars: int = 1500) -> dict:
             "index": i,
             "num": f"{i + 1:02d}",
             "question": _text(r.get("input", {}).get("question", r.get("input"))),
-            "expert_answer": _text(r.get("expected", {}).get("answer", r.get("expected"))),
+            "expert_answer": _with_letter(r, _text(r.get("expected", {}).get("answer", r.get("expected")))),
             "group": group(i),
             "papers": cites(i),
             "models": {},
@@ -138,7 +154,7 @@ def analyze(ir: dict, source: Path, answer_chars: int = 1500) -> dict:
                 if not met:
                     missed.append({"criterion": c["key"], "justification": g.get("justification", "")})
             if isinstance(i, int) and 0 <= i < len(questions):
-                answer = _text(r.get("prediction"))
+                answer = _with_option(rows[i], _text(r.get("prediction")))
                 questions[i]["models"][model] = {
                     "score": s,
                     "status": r.get("status"),
