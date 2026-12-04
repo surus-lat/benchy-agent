@@ -29,9 +29,11 @@ the results. It reads the newest run of each model and returns:
   `stale` when the exam changed after that run.
 - `regions`: the mean score of each region's models.
 - `criteria`: each criterion's key, weight (importance 1–5) and description.
-- `questions`: each question, its expert answer, topic, cited papers, and per
-  model the answer, the score and the missed criteria with the grader's
-  justification. `hardest` are the questions with the lowest mean.
+- `questions`: one line per question (text, topic, mean, each model's score).
+  `hardest` are the questions with the lowest mean. For the expert answer, each
+  model's answer and the missed criteria of one question, call
+  `benchy_analysis(path, question=<index>)` — only for the few questions a
+  finding rests on, never for all of them: each call stays in the conversation.
 
 Quote these numbers; never compute, round differently or remember your own.
 Scores are 0–1: write them as they are (0.24) or as a percentage of the
