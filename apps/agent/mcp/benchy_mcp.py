@@ -29,7 +29,7 @@ from benchy_review import review  # noqa: E402
 from benchy_quality import quality  # noqa: E402
 import benchy_sources  # noqa: E402
 import benchy_search  # noqa: E402
-from benchy_analysis import analyze  # noqa: E402
+from benchy_analysis import analyze, brief  # noqa: E402
 from benchy_evaluation import run_model  # noqa: E402
 
 from aiohttp import ClientError, ClientSession, ClientTimeout
@@ -182,15 +182,17 @@ async def benchy_quality(path: str) -> dict:
             "saved_to": str((source.parent / "quality.json").relative_to(workspace()))}
 
 @mcp.tool()
-def benchy_analysis(path: str) -> dict:
+def benchy_analysis(path: str, question: int | None = None) -> dict:
     """What a benchmark's results say beyond the score, from the newest run
     of each model in its runs/: each model's score and failures; for rubric
     benchmarks, the share of questions where each criterion was met; the score
     by topic (questions.json `group`) and by paper (what each question cites);
-    and every question with each model's answer (cut at 600 characters), score
-    and missed criteria with the grader's justification. `hardest` lists the
-    questions with the lowest mean score. `stale` marks a run made before the
-    exam last changed.
+    and one line per question (text, topic, mean, each model's score).
+    `hardest` lists the questions with the lowest mean score. `stale` marks a
+    run made before the exam last changed. With `question=<index>` (0-based) it
+    returns that one question in full: the expert answer, each model's answer
+    (cut at 600 characters), score and missed criteria with the grader's
+    justification. Ask for the few questions a finding rests on, not all.
 
     Use it to answer questions about the results and to write the findings
     report; quote its numbers, never compute or recall your own.
@@ -199,7 +201,7 @@ def benchy_analysis(path: str) -> dict:
         source, ir = _compile(path)
     except BenchyError as exc:
         return _error(exc)
-    return analyze(ir, source, answer_chars=600)
+    return brief(analyze(ir, source, answer_chars=600), question)
 
 
 async def _library(path: str, params: dict | None = None) -> dict:

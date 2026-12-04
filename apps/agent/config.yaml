@@ -52,3 +52,12 @@ skills:
 
 agent:
   max_turns: 60
+
+# Una conversación larga se resume sola antes de cruzar el límite del modelo. Con el
+# modelo principal el resumen no contestaba en 300 s y el turno se cortaba; un modelo
+# chico lo hace en segundos y, si falla, el turno sigue sin resumir.
+auxiliary:
+  compression:
+    provider: bedrock
+    model: global.anthropic.claude-haiku-5-5
+    timeout: 120

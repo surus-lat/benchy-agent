@@ -83,6 +83,14 @@ export function errorText(err: unknown): string {
       return "Este benchmark está publicado: su definición está congelada. Revertí la publicación para seguir iterando.";
     case "NETWORK":
       return "Sin conexión. Revisá tu red y probá de nuevo.";
+    case "HTTP_502":
+    case "HTTP_503":
+    case "HTTP_504":
+    case "HTTP_520":
+    case "HTTP_522":
+    case "HTTP_524":
+      // The connection broke before the agent answered; it may have finished anyway.
+      return "Se cortó la conexión antes de que el agente respondiera. Puede haber terminado igual: recargá y mirá si llegó su respuesta. Si no, abrí una conversación nueva.";
     default:
       return "Algo salió mal. Probá de nuevo en un momento.";
   }

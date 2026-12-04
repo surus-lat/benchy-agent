@@ -75,6 +75,37 @@ def _with_option(row: dict, answer: str) -> str:
     return answer
 
 
+def brief(analysis: dict, question: int | None = None) -> dict:
+    """The analysis the agent reads: the numbers and one line per question, not every answer.
+
+    The full analysis is ~8k tokens for a 20-question exam, and every later model call of the
+    turn carries it again. `question` (0-based index) returns that one question in full."""
+    if not analysis.get("ok"):
+        return analysis
+    questions = analysis.get("questions") or []
+    if question is not None:
+        if not isinstance(question, int) or not 0 <= question < len(questions):
+            return {"ok": False, "error": {"code": "NO_SUCH_QUESTION", "message": f"question must be 0..{len(questions) - 1}"}}
+        return {"ok": True, "question": questions[question]}
+    lines = [
+        {
+            "index": q["index"],
+            "num": q["num"],
+            "question": q["question"][:140] + ("…" if len(q["question"]) > 140 else ""),
+            "group": q["group"],
+            "mean": q.get("mean"),
+            "scores": {m: v.get("score") for m, v in q["models"].items()},
+        }
+        for q in questions
+    ]
+    return {
+        **{k: v for k, v in analysis.items() if k != "questions"},
+        "questions": lines,
+        "detail": "Each question is one line. For the expert answer, each model's answer and the missed criteria "
+        "of one question, call benchy_analysis again with question=<index>.",
+    }
+
+
 def analyze(ir: dict, source: Path, answer_chars: int = 1500) -> dict:
     folder = source.parent
     rubric = next((d for d in ir["scoring"]["dimensions"] if d.get("metric") == score.RUBRIC), None)

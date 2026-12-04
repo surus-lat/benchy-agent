@@ -596,6 +596,7 @@
 .ws-event .who.agent { background: var(--amber-wash); color: var(--amber-deep); }
 .ws-event .go { margin-left: auto; color: var(--amber-ink); }
 .ws-pending { font-size: 13px; color: var(--body); animation: ws-fade 200ms ease both; }
+.ws-pending-time { margin-left: 6px; color: var(--ink-soft); font-variant-numeric: tabular-nums; }
 .ws-b-foot { flex: none; padding: 0 12px 12px; display: flex; flex-direction: column; gap: 8px; }
 .ws-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .ws-chips button { border: 1px solid var(--line); border-radius: 999px; background: #fff; padding: 5px 11px; font-size: 12.5px; color: var(--ink-soft); transition: transform 160ms var(--eo), border-color 150ms ease; }
