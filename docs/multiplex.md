@@ -1,7 +1,7 @@
 # Modo multiplex: un Hermes, un profile por org
 
 Fase 1 del roadmap de consolidación de benchy-agent: en vez de un servicio ECS
-Fargate por org (agent-surus, agent-conicet, agent-untref), **un solo
+Fargate por org (`agent-<org>`), **un solo
 contenedor** corre un gateway Hermes en modo multiplex y sirve todas las orgs,
 una por profile de Hermes.
 
@@ -164,15 +164,15 @@ al resto de líneas es el paso 1.
 
 Imagen `benchy-agent-multiplex:test` (overlay test-only sobre
 `benchy-agent:latest` con los archivos de esta rama), volumen docker nuevo,
-secrets fake por org en `/opt/benchy/orgs/`. 3 orgs: surus, conicet, untref.
+secrets fake por org en `/opt/benchy/orgs/`. 3 orgs de prueba.
 
 | chequeo | resultado |
 |---|---|
-| boot multiplex | OK — 3 profiles creados vía `hermes profile create`; `served_profiles: [default, conicet, surus, untref]` en gateway_state.json |
+| boot multiplex | OK — 3 profiles creados vía `hermes profile create`; `served_profiles: [default, <org-a>, <org-b>, <org-c>]` en gateway_state.json |
 | bind del gateway | OK — `/v1/models` 200 en ~25s (tras el fix del `.env` root, §3) |
 | routing por Host | OK — las 3 orgs 200 con su key en `/v1/models`; ambos patrones de hostname |
 | auth por profile | OK — key cruzada 401, key root en host de org 401, sin auth 401 |
-| aislamiento workspace | OK — PUT vía surus escribe en `profiles/surus/workspace/`; GET vía conicet 404; GET vía surus 200; list por org solo ve lo suyo |
+| aislamiento workspace | OK — PUT vía surus escribe en `profiles/surus/workspace/`; GET vía otra org 404; GET vía surus 200; list por org solo ve lo suyo |
 | state dirs por profile | OK — `profiles/<p>/{config.yaml,.env,workspace,SOUL.md,skills,cron,...}` |
 | `max_concurrent_sessions` por profile | OK — presente en los config.yaml renderizados |
 | restart del container | OK — `docker restart`, API 200 en ~5s, routing y workspace intactos, **0 lock refusals** |
@@ -215,7 +215,7 @@ prueba (o archivos `.env` vía el mecanismo actual del task def).
    (c) env/volumen con los `.env` por org en `/opt/benchy/orgs/` (hoy el
    equivalente al mecanismo de `/opt/benchy/agent.env`).
 2. **Orgs:** 2 dummy (`muxtest-a`, `muxtest-b` en un orgs.yaml de staging, con
-   secrets fake) + 1 real chica (untref, la de menor tráfico).
+   secrets fake) + 1 real chica (la de menor tráfico).
 3. **Red:** target group nuevo + regla de ALB en staging para los hostnames de
    las 3 orgs apuntando al servicio multiplex. Prod sigue intacto en sus
    servicios actuales.
