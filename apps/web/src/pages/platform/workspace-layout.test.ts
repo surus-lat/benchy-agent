@@ -67,3 +67,29 @@ describe("docked A/B layout", () => {
     expect(tsx).toMatch(/className="ws-strip"[^>]*onClick=\{\(\) => onFront\("B"\)\}/);
   });
 });
+
+describe("authorship layout regressions", () => {
+  it("styles only the search field at full width, not the checkbox", () => {
+    expect(block(/\.ws-qlist-head\s*>\s*input\s*\{[^}]*\}/)).toMatch(/width:\s*100%/);
+    const checkbox = block(/\.ws-toggle\s+input\s*\{[^}]*\}/);
+    expect(checkbox).toMatch(/width:\s*auto/);
+    expect(checkbox).toMatch(/flex:\s*0\s+0\s+auto/);
+  });
+
+  it("keeps the pending filter on one horizontal line", () => {
+    const label = block(/\.ws-toggle-label\s*\{[^}]*\}/);
+    expect(label).toMatch(/white-space:\s*nowrap/);
+    expect(label).not.toMatch(/overflow-wrap:\s*anywhere/);
+  });
+
+  it("keeps question and answer full-width with secondary info below", () => {
+    expect(tsx).toMatch(/className="ws-qedit"/);
+    expect(block(/\.ws-qedit\s*\{[^}]*\}/)).toMatch(/flex-direction:\s*column/);
+    expect(block(/\.ws-qedit\s+\.ws-col\s*\{[^}]*\}/)).toMatch(/min-width:\s*0/);
+  });
+
+  it("scrolls only the evaluation provider list", () => {
+    expect(block(/\.ws-grid2\.eval\s*\{[^}]*\}/)).toMatch(/grid-template-rows:\s*auto\s+minmax\(0,\s*1fr\)\s+auto/);
+    expect(block(/\.ws-grid2\.eval\s*>\s*\.ws-syscard\s*>\s*\.ws-systems\s*\{[^}]*\}/)).toMatch(/overflow-y:\s*auto/);
+  });
+});

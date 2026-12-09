@@ -1195,7 +1195,7 @@ function Authoring({
           {editable && pending.length > 0 && (
             <label className="ws-toggle">
               <input type="checkbox" checked={filter === "pend"} onChange={(e) => setFilter(e.target.checked ? "pend" : "all")} />
-              <span>solo pendientes</span>
+              <span className="ws-toggle-label">solo pendientes</span>
             </label>
           )}
           {qs.length > 15 && (
@@ -1929,7 +1929,7 @@ function QuestionEditor({
   }, [mc, blocked, canApprove, handleApprove]);
 
   return (
-    <div className="ws-twocol">
+    <div className="ws-qedit">
       {/* Action bar: always visible at the top */}
       {canApprove && !mc && (
         <div className="ws-action-bar">
@@ -1938,8 +1938,9 @@ function QuestionEditor({
           </button>
         </div>
       )}
-      {/* The question and, right below it, its answer: read one, write the other. */}
-      <div className="ws-col">
+      {/* The question and, right below it, its answer: read one, write the other,
+          across almost the full width. */}
+      <div className="ws-col ws-col-main">
         <div className="ws-col-head">
           <span className="ws-eyebrow">Pregunta {q.num}</span>
           {[...new Set(q.meta.tags ?? [])].map((t) => (
@@ -1982,8 +1983,9 @@ function QuestionEditor({
         </div>
       </div>
 
-      {/* What the grader checks, why the question is asked, and where it comes from. */}
-      <div className="ws-col">
+      {/* What the grader checks, why the question is asked, and where it comes
+          from: below the question and answer, at full width too. */}
+      <div className="ws-col ws-col-info">
         {mc ? (
           <>
             <div className="ws-col-head">
@@ -2742,9 +2744,9 @@ function EvaluationStage({
   }, [runRequest, catalogLoading, judge, start]);
 
   return (
-    <div className="ws-scroll ws-pad-lg ws-grid2">
+    <div className="ws-scroll ws-pad-lg ws-grid2 eval">
       <p className="ws-eyebrow ws-stage-id">04 · Evaluación · {bench.doc?.title ?? bench.slug}</p>
-      <div className="ws-card ws-clip">
+      <div className="ws-card ws-clip ws-syscard">
         <div className="ws-pad">
           <p className="ws-eyebrow">Sistemas de IA</p>
           <p className="ws-note">
