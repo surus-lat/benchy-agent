@@ -24,7 +24,7 @@ the results. It reads the newest run of each model and returns:
 
 - `models`: name, maker and region (Norteamérica, Europa, China), score,
   `summary` (valid / invalid_outputs / execution_errors),
-  `criteria` (share of questions where each rubric criterion was met),
+  `criteria` (share of questions where each criterion was met),
   `groups` (mean score by topic), `papers` (mean score by cited paper), and
   `stale` when the exam changed after that run.
 - `regions`: the mean score of each region's models.
@@ -47,7 +47,7 @@ justification. Look for patterns, not anecdotes: a criterion every model
 misses, a topic or a paper where all fail, a confusion that repeats (a term
 of art read in its everyday sense, a date or place off, a claim the paper
 contradicts), a model that writes fluently and says nothing. Distinguish what
-the models do not know from what the rubric or the expert answer may be
+the models do not know from what the criteria or the expert answer may be
 measuring badly — the latter is a finding about the exam, worth fixing.
 
 Compare regions when the run covers more than one: do models from one region
@@ -64,6 +64,13 @@ a reader who has not seen the platform. The app renders it on the SURUS
 letterhead with the organization's name and appends the result tables itself,
 so do not paste full tables of every number; cite the ones a finding rests on.
 
+## Vocabulary in the report
+
+In Spanish, call the criteria «criterios de evaluación». Never use the word
+«rúbrica». The evaluated model receives only the question; reference pages and
+sources belong to the expert key and the audit trail, not to the answer format
+or to material supplied to the model.
+
 ```markdown
 # <the main finding, 12 words or fewer — not "Informe de resultados">
 
@@ -71,8 +78,8 @@ so do not paste full tables of every number; cite the ones a finding rests on.
 - Three bullets: one finding each, one sentence, each with its number.
 
 ## Qué se evaluó
-The exam (how many questions, from which papers, by whom), the rubric
-(criteria and their importance), the models, the grader. One paragraph.
+The exam (how many questions, from which papers, by whom), the evaluation
+criteria and their importance, the models, the grader. One paragraph.
 
 ## Resultados
 Per model, then per criterion and per topic: what the numbers say, in prose.
