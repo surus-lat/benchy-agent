@@ -8,7 +8,8 @@ full text with `[p. N]` page markers. `text: "abstract"` means only the abstract
 is there (no open PDF, or a scanned one): say so if you use it.
 
 When asked for questions and the benchmark has papers, read the papers first and
-write every question from them:
+write every question from them. They are author material: the evaluated model
+never receives them.
 
 - Re-read `design.json` and the rubric in `benchmark.yaml` immediately before
   writing: the researcher edits both live in the app between turns (criteria get
@@ -41,13 +42,15 @@ write every question from them:
   comprehension and the exam a test of these papers rather than of the field.
   Present a case, a claim or a phenomenon of the field and ask for the
   disciplinary judgment (correct it, explain it, situate it, compare it); the
-  papers stay in `sources`, backing an expert answer that cites them. (Standing
+  papers stay in `sources`, backing an expert answer that cites them. Never present
+  academic sources as supplied material: the model is not given them. (Standing
   correction from Marian, test5.)
 - The expert answer is what the paper supports, in your own words, complete
   enough that the grader can check every rubric criterion against it.
 - In `questions.json`, `sources` cites the paper by id and page:
   `["conicet-179477 p. 4"]` (`pdf-...` ids for uploads), using the `[p. N]`
-  markers inside `sources/<id>.md`. `why` says what error of a model the
+  markers inside `sources/<id>.md`; keep those citations in authoring metadata
+  and never require them from the model. `why` says what error of a model the
   question exposes — name the rubric criteria it tests (the field is `why`, not
   `importance`). Give each row a stable
   `id` (`q1`, `q2`, …) and a topic `group`. Spread questions across the papers

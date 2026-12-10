@@ -7,14 +7,16 @@ what counts. Write it so these four are decided *before* any answer exists:
   credit, and the errors that disqualify it outright. "Menciona las dos
   posiciones" leaves the equivalent phrasings open on purpose; "usa la
   terminología exacta del paper" does not.
-- **Grounding** — which claims inside the answer need support, which sources
-  are allowed (the papers in `sources`, a calculation, an explicit argument),
-  and what counts as support. An answer can be right and ungrounded; if that
-  matters here, it needs its own criterion, not a note.
+- **Grounding** — which claims inside the answer need support from the
+  question's data or disciplinary knowledge, and what counts as support.
+  Academic papers back the expert key and stay on the author's side of the
+  closed-book boundary: the evaluated model never receives them. An answer can
+  be right and poorly grounded; if that matters here, it needs its own
+  criterion, not a note.
 - **Completeness** — the points an answer must cover. An answer can make only
   true claims and still omit the main point, so list what cannot be missing.
 - **Uncertainty handling** — what to do when the question as posed cannot be
-  answered from what is allowed: answer directly, state the assumption, give a
+  answered from its data: answer directly, state the assumption, give a
   conditional answer, ask for clarification, or abstain. If the exam wants
   abstention to earn credit, say so in the criterion; a grader that cannot
   abstain will grade a guess.

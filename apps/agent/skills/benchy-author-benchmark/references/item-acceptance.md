@@ -14,16 +14,18 @@ revised or dropped, and the reason goes to the researcher — never into a score
   memorised answer, a guess, a cue in the wording or a style the judge likes?
   If one of those would pass, the item is wrong — do not hope the rubric catches
   it later.
-- **Answerable.** The prompt plus the allowed sources are enough for the
-  expected answer. If the evidence is intentionally insufficient, the rubric
-  defines what earns credit: abstain, state the assumption, or answer
-  conditionally.
+- **Answerable.** The question and disciplinary knowledge are enough for the
+  expected answer. The model receives no sources. If the case data are
+  intentionally insufficient, the criteria define what earns credit: abstain,
+  state the assumption, or answer conditionally.
 - **Interpretation.** The wording is clear about what is being asked; where
   more than one reading is possible on purpose, `why` (or the key) says which
   responses earn credit and why.
 - **Defensible key.** The expert answer is independently checked against the
-  source — the proper-name and page grep you do anyway — and accepts equivalent
-  wording. It is evidence for the rubric, not the only phrasing that is right.
+  source by the author — the proper-name and page grep you do anyway — and
+  accepts equivalent wording. It is evidence for the criteria, not the only
+  phrasing that is right. Those source pages never become model input and are
+  not required in the model's answer.
 - **No unintended cues.** Nothing in the wording, the option structure or the
   source artifact gives the key away. MC distractors are plausible but
   defensibly wrong, and each one catches a failure mode the design names.
@@ -31,7 +33,7 @@ revised or dropped, and the reason goes to the researcher — never into a score
   item to an over-represented topic, source or template.
 - **Provenance.** `sources` carries the paper id and page, `why` says what error
   of a model the question exposes, and the row keeps its stable `id` and
-  `group`.
+  `group`. Both fields are author/audit metadata, never `exam.input` context.
 
 ### Matched pairs when the design asks for a contrast
 

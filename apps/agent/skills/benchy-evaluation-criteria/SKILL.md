@@ -20,6 +20,19 @@ The researcher's expertise decides *what is worth finding out*; you turn it into
 an explicit design and a rubric the judge can apply. Never start by writing
 questions. A question written before the criteria is a question nobody can score.
 
+## Closed-book rule
+
+The evaluated model receives only `exam.input`: the question and the case data
+inside it. It never receives `sources/`, `sources.json`, `why`, page citations,
+or authoring notes. Academic sources are for the author: they build, support,
+and audit the expert key. The judge receives the question, the model answer,
+the expert key, and the criteria; it does not receive the corpus either.
+
+Write design, questions, and criteria accordingly. Never present the academic
+sources as material available to the evaluated model, and do not require
+citations or page numbers. If a question needs case data, put it in the question. The visible
+Spanish label for `rubric` is "criterios de evaluación".
+
 The app shows this as **01 · Criterios**. Two files carry the result:
 
 ```

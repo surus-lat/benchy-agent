@@ -29,6 +29,19 @@ something the engine can score, and you ask when their intent is unclear.
 
 ## Where files go
 
+### Closed-book is a hard rule
+
+The evaluated model gets only `exam.input`. It never gets the corpus, the
+selected papers, `sources.json`, `why`, page citations, or the authoring notes.
+The author uses those materials to build and audit the expert key. The judge
+gets the question, the model answer, the expert key, and the criteria — not the
+full corpus.
+
+Never present the academic sources as material available to the evaluated
+model in design, questions, or criteria. If a question needs case data, state it in the question. Do not
+require citations from the model. The visible Spanish label for the scoring
+contract is "criterios de evaluación".
+
 Every benchmark is a folder in the org workspace (your file tool's root for
 benchmarks is `/opt/data/workspace`):
 
