@@ -1,3 +1,4 @@
+import { elapsedText, useElapsed, workingText } from "../app/working";
 import { useAnalysis } from "./results";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
@@ -78,6 +79,17 @@ const MOMENTS = [
 
 /** Stage state: done, in progress, or blocked. Derived from existing data. */
 type StageState = "done" | "current" | "pending" | "blocked";
+
+
+/** The agent's panel while it works: what it is doing by time, and how long. */
+function PendingLine() {
+  const seconds = useElapsed(true);
+  return (
+    <div className="ws-pending" role="status">
+      {workingText(seconds)} <span className="ws-pending-time">{elapsedText(seconds)}</span>
+    </div>
+  );
+}
 
 function computeStageStates(params: {
   currentStage: Stage;
@@ -3037,11 +3049,7 @@ function AgentWindow({
               </div>
             );
           })}
-          {chat.pending && (
-            <div className="ws-pending" role="status">
-              El agente está trabajando…
-            </div>
-          )}
+          {chat.pending && <PendingLine />}
           {chat.error && (
             <p className="ws-note fail" role="alert">
               {chat.error}

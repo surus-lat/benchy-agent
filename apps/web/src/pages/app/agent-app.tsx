@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { signOut, useSession } from "@/lib/auth-client";
+import { elapsedText, useElapsed, workingText } from "./working";
 import { api, errorText, type Conversation, type FileContent, type Message, type WorkspaceFile } from "./api";
 import "./app.css";
 
@@ -247,18 +248,12 @@ function MessageView({ message }: { message: Message }) {
 }
 
 function Working() {
-  const [seconds, setSeconds] = useState(0);
-  useEffect(() => {
-    const t = setInterval(() => setSeconds((s) => s + 1), 1000);
-    return () => clearInterval(t);
-  }, []);
+  const seconds = useElapsed(true);
   return (
     <div className="ba-working" role="status">
       <Pip state="thinking" />
-      <span>
-        El agente está trabajando{seconds >= 20 ? " — si está corriendo un benchmark puede tardar unos minutos" : ""}…
-      </span>
-      <span className="ba-muted ba-mono">{seconds}s</span>
+      <span>{workingText(seconds)}</span>
+      <span className="ba-muted ba-mono">{elapsedText(seconds)}</span>
     </div>
   );
 }
