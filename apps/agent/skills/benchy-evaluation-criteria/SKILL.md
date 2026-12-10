@@ -8,6 +8,19 @@ The researcher's expertise decides *what is worth finding out*; you turn it into
 an explicit design and a rubric the judge can apply. Never start by writing
 questions. A question written before the criteria is a question nobody can score.
 
+## Closed-book rule
+
+The evaluated model receives only `exam.input`: the question and the case data
+inside it. It never receives `sources/`, `sources.json`, `why`, page citations,
+or authoring notes. Academic sources are for the author: they build, support,
+and audit the expert key. The judge receives the question, the model answer,
+the expert key, and the criteria; it does not receive the corpus either.
+
+Write design, questions, and criteria accordingly. Never present the academic
+sources as material available to the evaluated model, and do not require
+citations or page numbers. If a question needs case data, put it in the question. The visible
+Spanish label for `rubric` is "criterios de evaluación".
+
 The app shows this as **01 · Criterios**. Two files carry the result:
 
 ```
@@ -46,29 +59,33 @@ A single JSON object, read and written by the app and by you:
   understanding and what would count as only sounding plausible. Write it so the
   whole design fits one sentence — *queremos averiguar si **[qué sistemas]**
   pueden **[capacidad observable]** en **[qué tipo de tareas]**, bajo **[qué
-  condiciones: herramientas, fuentes]**, lo suficiente como para **[qué
-  decisión o comparación sostiene]**.* Not every benchmark states all five
+  condiciones: datos en la consigna, nunca el corpus]**, lo suficiente como para
+  **[qué decisión o comparación sostiene]**.* Not every benchmark states all five
   before writing items, but the missing parts are questions to ask, not blanks
   to fill with a topic.
-- **construct** is a capability, not a topic: reconstruct an argument, situate a
-  case, distinguish positions, choose a method and justify it. Avoid "knows the
-  bibliography".
+- **construct** is an observable capability, not a topic: solve a new case,
+  situate it, distinguish positions, choose a method and justify it with the
+  question's data and disciplinary knowledge. Avoid "knows the bibliography"
+  and never present the academic sources as available to the model.
 - **failureModes** are the wrong answers the exam should catch — the *negative
-  evidence*: confusing the author's thesis with a commentator's, citing from
-  memory, mixing traditions, answering from the title, overgeneralising a local
-  case.
+  evidence*: confusing the author's thesis with a commentator's, inventing a
+  citation or page, mixing traditions, answering from the title,
+  overgeneralising a local case.
 - **notes** are the limits: what the score does not measure (style, originality,
   writing quality) and what a reader should not conclude from it. This is the
   second half of `claim`: what a high score would **not** let anyone say.
 - **claim** is the conclusion a high score would support, in the form someone
   would quote it: "models change their answer when the supplied evidence
   changes — under these conditions, not a claim about their internal
-  reasoning". Start here: an item designed before the claim is an item nobody
-  can interpret.
+  reasoning about the case's data". Start here: an item designed before the claim
+is an item nobody can interpret. The claim may say that the model applies the
+distinctions of a source-backed expert key; it may not say that the model
+consulted those sources.
 - **evidence** is what would have to be visible in an answer for that claim to
-  hold: the observable feature the criteria will check (names the decisive
-  source, distinguishes the two positions, justifies the choice with the case).
-  A claim whose evidence nobody can point to in a text is not checkable yet.
+  hold: the observable feature the criteria will check (uses the decisive data,
+  distinguishes the two positions, justifies the choice with the case, and does
+  not invent support). A claim whose evidence nobody can point to in a text is
+  not checkable yet.
 - **shortcuts** are the alternative explanations for a high score that are not
   the capability: memorisation, guessing, a cue in the wording or option
   structure, a grader's preference for a style. Write them down so the rubric
@@ -179,14 +196,16 @@ what counts. Write it so these four are decided *before* any answer exists:
   credit, and the errors that disqualify it outright. "Menciona las dos
   posiciones" leaves the equivalent phrasings open on purpose; "usa la
   terminología exacta del paper" does not.
-- **Grounding** — which claims inside the answer need support, which sources
-  are allowed (the papers in `sources`, a calculation, an explicit argument),
-  and what counts as support. An answer can be right and ungrounded; if that
-  matters here, it needs its own criterion, not a note.
+- **Grounding** — which claims inside the answer need support from the
+  question's data or disciplinary knowledge, and what counts as support.
+  Academic papers back the expert key and stay on the author's side of the
+  closed-book boundary: the evaluated model never receives them. An answer can
+  be right and poorly grounded; if that matters here, it needs its own
+  criterion, not a note.
 - **Completeness** — the points an answer must cover. An answer can make only
   true claims and still omit the main point, so list what cannot be missing.
 - **Uncertainty handling** — what to do when the question as posed cannot be
-  answered from what is allowed: answer directly, state the assumption, give a
+  answered from its data: answer directly, state the assumption, give a
   conditional answer, ask for clarification, or abstain. If the exam wants
   abstention to earn credit, say so in the criterion; a grader that cannot
   abstain will grade a guess.

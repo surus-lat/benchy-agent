@@ -11,6 +11,19 @@ something the engine can score, and you ask when their intent is unclear.
 
 ## Where files go
 
+### Closed-book is a hard rule
+
+The evaluated model gets only `exam.input`. It never gets the corpus, the
+selected papers, `sources.json`, `why`, page citations, or the authoring notes.
+The author uses those materials to build and audit the expert key. The judge
+gets the question, the model answer, the expert key, and the criteria — not the
+full corpus.
+
+Never present the academic sources as material available to the evaluated
+model in design, questions, or criteria. If a question needs case data, state it in the question. Do not
+require citations from the model. The visible Spanish label for the scoring
+contract is "criterios de evaluación".
+
 Every benchmark is a folder in the org workspace (your file tool's root for
 benchmarks is `/opt/data/workspace`):
 
@@ -193,16 +206,18 @@ revised or dropped, and the reason goes to the researcher — never into a score
   memorised answer, a guess, a cue in the wording or a style the judge likes?
   If one of those would pass, the item is wrong — do not hope the rubric catches
   it later.
-- **Answerable.** The prompt plus the allowed sources are enough for the
-  expected answer. If the evidence is intentionally insufficient, the rubric
-  defines what earns credit: abstain, state the assumption, or answer
-  conditionally.
+- **Answerable.** The question and disciplinary knowledge are enough for the
+  expected answer. The model receives no sources. If the case data are
+  intentionally insufficient, the criteria define what earns credit: abstain,
+  state the assumption, or answer conditionally.
 - **Interpretation.** The wording is clear about what is being asked; where
   more than one reading is possible on purpose, `why` (or the key) says which
   responses earn credit and why.
 - **Defensible key.** The expert answer is independently checked against the
-  source — the proper-name and page grep you do anyway — and accepts equivalent
-  wording. It is evidence for the rubric, not the only phrasing that is right.
+  source by the author — the proper-name and page grep you do anyway — and
+  accepts equivalent wording. It is evidence for the criteria, not the only
+  phrasing that is right. Those source pages never become model input and are
+  not required in the model's answer.
 - **No unintended cues.** Nothing in the wording, the option structure or the
   source artifact gives the key away. MC distractors are plausible but
   defensibly wrong, and each one catches a failure mode the design names.
@@ -210,7 +225,7 @@ revised or dropped, and the reason goes to the researcher — never into a score
   item to an over-represented topic, source or template.
 - **Provenance.** `sources` carries the paper id and page, `why` says what error
   of a model the question exposes, and the row keeps its stable `id` and
-  `group`.
+  `group`. Both fields are author/audit metadata, never `exam.input` context.
 
 ### Matched pairs when the design asks for a contrast
 
@@ -231,7 +246,8 @@ full text with `[p. N]` page markers. `text: "abstract"` means only the abstract
 is there (no open PDF, or a scanned one): say so if you use it.
 
 When asked for questions and the benchmark has papers, read the papers first and
-write every question from them:
+write every question from them. They are author material: the evaluated model
+never receives them.
 
 - Re-read `design.json` and the rubric in `benchmark.yaml` immediately before
   writing: the researcher edits both live in the app between turns (criteria get
@@ -264,13 +280,15 @@ write every question from them:
   comprehension and the exam a test of these papers rather than of the field.
   Present a case, a claim or a phenomenon of the field and ask for the
   disciplinary judgment (correct it, explain it, situate it, compare it); the
-  papers stay in `sources`, backing an expert answer that cites them. (Standing
+  papers stay in `sources`, backing an expert answer that cites them. Never present
+  academic sources as supplied material: the model is not given them. (Standing
   correction from Marian, test5.)
 - The expert answer is what the paper supports, in your own words, complete
   enough that the grader can check every rubric criterion against it.
 - In `questions.json`, `sources` cites the paper by id and page:
   `["conicet-179477 p. 4"]` (`pdf-...` ids for uploads), using the `[p. N]`
-  markers inside `sources/<id>.md`. `why` says what error of a model the
+  markers inside `sources/<id>.md`; keep those citations in authoring metadata
+  and never require them from the model. `why` says what error of a model the
   question exposes — name the rubric criteria it tests (the field is `why`, not
   `importance`). Give each row a stable
   `id` (`q1`, `q2`, …) and a topic `group`. Spread questions across the papers

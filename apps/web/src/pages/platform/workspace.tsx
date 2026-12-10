@@ -167,7 +167,7 @@ function batchPrompt(n: number, slug: string, ids: string[] = [], exam: { mc: bo
     ids.length > 0
       ? `estos papers del benchmark: ${ids.join(", ")} (la lista en ${slug}/sources.json, el texto de cada uno en ${slug}/sources/)`
       : `los papers del benchmark (${slug}/sources.json)`;
-  const design = `Antes de escribirlas, leé el diseño del benchmark en ${slug}/design.json (qué queremos averiguar, qué debería poder hacer un modelo que domina el tema y qué errores buscamos exponer) y la rúbrica en ${slug}/benchmark.yaml: los criterios son de donde salen las preguntas. Planificá antes de escribir, criterio por criterio —qué respondería un modelo que incumple cada uno— y escribí las preguntas que provocan esas respuestas: entre las ${n}, cubrí criterios distintos (si hay criterios sin cubrir, no midas dos veces el mismo) y nombrá en el campo why de questions.json los criterios que prueba cada una. Que ninguna pregunta mida lo mismo que otra, y no todas pueden ser de identificar una palabra o un dato: alguna situada en un caso o un testimonio, alguna que pida razonar —explicar, comparar, aplicar— y no solo reconocer. Y la pregunta es de la disciplina, no del material fuente: nunca la encuadres en el corpus —«según el artículo», «basándote en el estudio», «¿qué documenta el paper?», «con este corpus»—, porque eso la vuelve comprensión de lectura; presentá el caso o la afirmación y pedí el juicio disciplinario, y dejá los papers en sources como respaldo de la respuesta experta. Apuntá a un error del diseño; si design.json no nombra errores, deriválos de los criterios. Antes de dar por buena cada una, pasala por la lista: prueba un criterio y un lugar de la cobertura que declara design.json, se puede responder con lo que la pregunta entrega, no da pistas de la clave y su respuesta experta se sostiene con las fuentes que citás. Si design.json define un contraste en el campo contrast, escribí el par: uno donde cambiar el dato decisivo cambia la respuesta y otro donde cambiar solo la redacción la deja igual. Si el benchmark toca ejes culturales —lengua o variedad local, prácticas, tradiciones de una comunidad—, leé antes tu skill benchy-cultural-benchmark-design y aplicá su diseño de tareas y sus anti-patrones: una tanda en la que todo es recordación es la advertencia AP-2, y si ${slug}/cultural-design.md no existe, escribilo.`;
+  const design = `Antes de escribirlas, leé el diseño del benchmark en ${slug}/design.json (qué queremos averiguar, qué debería poder hacer un modelo que domina el tema y qué errores buscamos exponer) y los criterios de evaluación en ${slug}/benchmark.yaml. El examen es a libro cerrado: el evaluado recibe sólo la consigna y NUNCA las fuentes; las fuentes sustentan la clave experta y no se le entregan al evaluado ni al juez. Los criterios son de donde salen las preguntas. Planificá antes de escribir, criterio por criterio —qué respondería un modelo que incumple cada uno— y escribí las preguntas que provocan esas respuestas: entre las ${n}, cubrí criterios distintos (si hay criterios sin cubrir, no midas dos veces el mismo) y nombrá en el campo why de questions.json los criterios que prueba cada una. Que ninguna pregunta mida lo mismo que otra, y no todas pueden ser de identificar una palabra o un dato: alguna situada en un caso o un testimonio, alguna que pida razonar —explicar, comparar, aplicar— y no solo reconocer. Y la pregunta es de la disciplina, no del material fuente: nunca la encuadres en el corpus —«según el artículo», «basándote en el estudio», «¿qué documenta el paper?», «con este corpus»—, porque eso la vuelve comprensión de lectura; presentá el caso o la afirmación y pedí el juicio disciplinario, y dejá los papers en sources como respaldo de la respuesta experta. Apuntá a un error del diseño; si design.json no nombra errores, deriválos de los criterios. Antes de dar por buena cada una, pasala por la lista: prueba un criterio y un lugar de la cobertura que declara design.json, se puede responder con conocimiento disciplinar y los datos de la consigna, sin consultar fuentes, no da pistas de la clave y su respuesta experta se sostiene con las fuentes que citás. Si design.json define un contraste en el campo contrast, escribí el par: uno donde cambiar el dato decisivo cambia la respuesta y otro donde cambiar solo la redacción la deja igual. Si el benchmark toca ejes culturales —lengua o variedad local, prácticas, tradiciones de una comunidad—, leé antes tu skill benchy-cultural-benchmark-design y aplicá su diseño de tareas y sus anti-patrones: una tanda en la que todo es recordación es la advertencia AP-2, y si ${slug}/cultural-design.md no existe, escribilo.`;
   if (exam.mc && exam.open)
     return `Generá ${n} preguntas nuevas para este examen a partir de ${which}: leé los papers primero y para cada pregunta elegí el tipo que le conviene —de opción múltiple cuando mida reconocer un dato o una clasificación y haya distractores plausibles, abierta cuando pida razonar, explicar, comparar o aplicar—, y que la tanda mezcle las dos. ${design} En exam.jsonl una pregunta abierta lleva input.question y expected.answer anidados, así: {"input": {"question": "…"}, "expected": {"answer": "…"}}; una de opción múltiple lleva además input.options como objeto {"a": "…", "b": "…", "c": "…", "d": "…"} y su expected.answer es el texto EXACTO de la opción correcta (se corrige por coincidencia exacta, sin variantes). En questions.json, sources lleva el id del paper y la página (por ejemplo "conicet-179477 p. 4"). ${tail}`;
   if (exam.mc)
@@ -341,28 +341,9 @@ export default function Workspace({ slug, stage: stageParam }: { slug: string; s
     [chat, bench, exam, refresh],
   );
 
-  if (!bench) {
-    return (
-      <div className="ws">
-        <WsHeader org={me?.org?.name} front={front} unread={unread} onFront={bringFront} />
-        <main className="ws-canvas ws-center">
-          <p className="ws-note">
-            {files === null ? "Cargando…" : `No encontramos el benchmark “${slug}” en el workspace de tu organización.`}{" "}
-            <Link href="/app">Volver a los benchmarks</Link>
-          </p>
-        </main>
-      </div>
-    );
-  }
-
-  const openExam = isOpenQuestionExam(exam.doc?.task, exam.criteria);
-  // Multiple choice is the other editable shape: question + 4 options + exact answer.
-  // A mixed exam (a route on the answer metric) is both at once: its open rows are
-  // judged by the rubric and its MC rows score by exact match.
-  const mcExam = isMultipleChoiceExam(exam.doc?.task, exam.metric, exam.route);
-  // Authoring, papers and generation work for both editable kinds; only the
-  // rubric affordances (criteria, judge review, quality) stay open-exam only.
-  const editable = openExam || mcExam;
+  // Los hooks de acción se llaman siempre, aunque el benchmark todavía no
+  // haya cargado: un retorno condicional antes de ellos rompía el orden de
+  // hooks cuando la carga async resolvía.
   const qs = exam.questions;
   /**
    * Take a question out of the exam for good. The container deletes it and
@@ -387,6 +368,7 @@ export default function Workspace({ slug, stage: stageParam }: { slug: string; s
    * Run the quality scoring pass with synchronous guard.
    */
   const { run: runQuality } = useAction(async () => {
+    if (!bench) return;
     setScoring(true);
     try {
       const r = await api.quality(bench.yamlPath);
@@ -404,6 +386,7 @@ export default function Workspace({ slug, stage: stageParam }: { slug: string; s
    * Run the expert answer review pass with synchronous guard.
    */
   const { run: runReview } = useAction(async () => {
+    if (!bench) return;
     setReviewing(true);
     try {
       const r = await api.review(bench.yamlPath);
@@ -417,6 +400,28 @@ export default function Workspace({ slug, stage: stageParam }: { slug: string; s
     }
   });
 
+  if (!bench) {
+    return (
+      <div className="ws">
+        <WsHeader org={me?.org?.name} front={front} unread={unread} onFront={bringFront} />
+        <main className="ws-canvas ws-center">
+          <p className="ws-note">
+            {files === null ? "Cargando…" : `No encontramos el benchmark “${slug}” en el workspace de tu organización.`}{" "}
+            <Link href="/app">Volver a los benchmarks</Link>
+          </p>
+        </main>
+      </div>
+    );
+  }
+
+  const openExam = isOpenQuestionExam(exam.doc?.task, exam.criteria);
+  // Multiple choice is the other editable shape: question + 4 options + exact answer.
+  // A mixed exam (a route on the answer metric) is both at once: its open rows are
+  // judged by the rubric and its MC rows score by exact match.
+  const mcExam = isMultipleChoiceExam(exam.doc?.task, exam.metric, exam.route);
+  // Authoring, papers and generation work for both editable kinds; only the
+  // rubric affordances (criteria, judge review, quality) stay open-exam only.
+  const editable = openExam || mcExam;
   const q = qs[Math.min(qIndex, Math.max(qs.length - 1, 0))];
   const approved = qs.filter((x) => x.status === "done").length;
   const papers = exam.sources;
@@ -987,7 +992,7 @@ function Authoring({
     if (ctaState.action === "second-reading") {
       return {
         label: "Segunda lectura",
-        tip: "El juez mide la calidad de cada pregunta y verifica cada respuesta experta contra la rúbrica.",
+        tip: "El juez mide la calidad de cada pregunta y verifica cada respuesta experta contra los criterios de evaluación.",
         onClick: async () => {
           fromCta.current = true;
           await onQuality();

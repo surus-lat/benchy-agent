@@ -24,12 +24,12 @@ import type { ExamState } from "./use-exam";
 // con los que el juez medirá cada respuesta; las fuentes y las preguntas se
 // eligen para ponerlos a prueba. El diseño vive en design.json, legible y
 // escribible por la app y el agente; los criterios, en benchmark.yaml (la
-// rúbrica del motor).
+// criterios del motor).
 //
 // Dos pantallas, una decisión cada una: primero la pregunta y la capacidad,
 // después los criterios. Al pasar a la segunda, el agente escribe un primer
 // juego de criterios a partir del diseño; el investigador los edita o suma los
-// suyos. Volver a esta etapa abre la pantalla que falta: la rúbrica es lo que
+// suyos. Volver a esta etapa abre la pantalla que falta: los criterios son lo que
 // dice que la decisión ya está tomada, así que un benchmark con criterios
 // propios vuelve a ellos aunque su diseño nunca se haya escrito. Nada se
 // muestra de golpe y ninguna pantalla necesita scroll de página.
@@ -56,15 +56,15 @@ const CONSTRUCT: DesignFieldSpec = {
   key: "construct",
   title: "Qué debería poder hacer un modelo que domina el tema",
   question: "¿Qué habilidad o comprensión querés medir?",
-  placeholder: "Ej.: reconstruir el argumento de un paper, situarlo en su contexto y distinguir posiciones.",
-  help: "No lo que sabe de memoria, sino lo que puede hacer con el material de tu campo.",
+  placeholder: "Ej.: analizar un caso nuevo, distinguir categorías próximas y justificar una interpretación con los datos de la consigna, sin consultar el corpus.",
+  help: "Las fuentes respaldan la clave experta; el evaluado recibe sólo la consigna y nunca el corpus.",
 };
 
 const FAILURE_MODES: DesignFieldSpec = {
   key: "failureModes",
   title: "Qué errores o sesgos querés exponer",
   question: "¿Qué respuestas flojas o engañosas querés detectar?",
-  placeholder: "Ej.: confundir la tesis del autor con la del comentarista, citar sin la página, mezclar tradiciones.",
+  placeholder: "Ej.: confundir conceptos próximos, extender una práctica a todas las comunidades o inventar datos y referencias.",
   help: "Cada pregunta se diseña para que un modelo que solo improvisa caiga en alguno de estos errores.",
 };
 
@@ -72,7 +72,7 @@ const NOTES: DesignFieldSpec = {
   key: "notes",
   title: "Qué deja afuera el puntaje",
   question: "¿Qué no mide este examen?",
-  placeholder: "Ej.: no mide estilo, originalidad ni la calidad de la escritura; solo la comprensión del material.",
+  placeholder: "Ej.: no mide consulta bibliográfica ni conocimiento de toda una cultura; sólo lo que la clave experta puede respaldar.",
   help: "Decirlo ahora evita leer el resultado como si midiera más de lo que mide.",
 };
 
@@ -85,7 +85,7 @@ const CLAIM: DesignFieldSpec = {
   key: "claim",
   title: "Qué diría un puntaje alto",
   question: "¿Qué conclusión permite sacar —y cuál no—?",
-  placeholder: "Ej.: que los modelos cambian de respuesta cuando cambia la evidencia suministrada; no dice nada sobre su razonamiento interno.",
+  placeholder: "Ej.: que los modelos aplican las distinciones de la clave experta cuando cambia un dato del caso; no mide consulta del corpus ni razonamiento interno.",
   help: "La frase con la que alguien citaría este benchmark. Si no se puede escribir, las preguntas no tienen a qué responder.",
 };
 
@@ -93,8 +93,8 @@ const EVIDENCE: DesignFieldSpec = {
   key: "evidence",
   title: "Qué respalda esa conclusión",
   question: "¿Qué rasgo observable de una respuesta la sostiene?",
-  placeholder: "Ej.: cita el dato decisivo y lo usa para justificar el cambio de respuesta, sin inventar fuentes.",
-  help: "Lo que el juez va a poder ver en la respuesta: de acá salen los criterios de la rúbrica.",
+  placeholder: "Ej.: usa el dato decisivo del caso para justificar el cambio de respuesta, sin inventar datos ni referencias.",
+  help: "Lo que el juez contrasta entre la respuesta y la clave experta, con los datos de la consigna: de acá salen los criterios de evaluación.",
 };
 
 const SHORTCUTS: DesignFieldSpec = {
@@ -304,9 +304,10 @@ export function CriteriaStage({
   /** Ask the agent for criteria with the design and the current rubric in hand. */
   const rubricPrompt = (replace: boolean) =>
     [
-      `En el benchmark ${bench}, trabajá sobre su rúbrica (los criteria de benchmark.yaml).`,
+      `En el benchmark ${bench}, trabajá sobre sus criterios de evaluación (los criteria de benchmark.yaml).`,
       `Diseño (design.json): qué queremos averiguar → ${purpose || "sin definir"} · qué debería poder hacer un modelo que domina el tema → ${construct || "sin definir"} · errores o sesgos que queremos exponer → ${failureModes || "sin declarar"} · qué no mide el puntaje → ${limits || "sin declarar"}${itemDesign ? ` · ${itemDesign}` : ""}.`,
       `Criterios actuales: ${criteriaList || "ninguno"}.`,
+      "El examen es a libro cerrado: el evaluado recibe sólo la consigna (exam.jsonl.input) y NUNCA las fuentes. Las fuentes académicas sirven para construir y auditar la clave experta. No presentes las fuentes como material disponible para el evaluado ni pidas citas o páginas que no puede consultar: evaluá la respuesta contra la clave y los datos de la consigna.",
       replace
         ? "Son un punto de partida genérico: escribí de cero entre 3 y 5 criterios verificables que se desprendan del diseño y reemplazalos."
         : criteria.length === 0
@@ -315,7 +316,7 @@ export function CriteriaStage({
       "Cada criterio: una oración que el juez pueda verificar, weight de 1 a 5 repartido según lo que importa más (lo que pesa es la proporción: nunca todos en 5) y levels 0/1. Explicame en una frase qué agrega cada uno.",
       // What each criterion has to pin down, so a grader and a reader agree on
       // what earns credit before any answer exists.
-      "Y en cada uno dejá claro: qué conclusión exige (con qué error la descalificás), qué afirmaciones tienen que estar respaldadas y por qué fuente, qué puntos no puede omitir una respuesta completa, y qué hace la respuesta cuando la pregunta no da para responderla —responder, aclarar un supuesto, condicionar o abstenerse—. Que dos criterios no castiguen el mismo error dos veces.",
+      "Y en cada uno dejá claro: qué conclusión exige (con qué error la descalificás), qué datos de la consigna y de la clave experta tiene que usar y cómo justifica la conclusión sin consultar el corpus, qué puntos no puede omitir una respuesta completa, y qué hace la respuesta cuando la pregunta no da para responderla —responder, aclarar un supuesto, condicionar o abstenerse—. Que dos criterios no castiguen el mismo error dos veces.",
       "Si el diseño nombra atajos, ningún criterio debería poder cumplirse adivinando ni repitiendo de memoria: si se puede, reescribilo hasta que haga falta la capacidad.",
       // The same thinking, one file over: the searches the researcher will type
       // in the library, so the papers come from the design and not from a guess.
@@ -447,7 +448,7 @@ export function CriteriaStage({
                 ? "Definí qué conocimiento, capacidad o sesgo querés poner a prueba. De esa decisión salen los criterios con los que el juez mide cada respuesta."
                 : openExam
                   ? "Con estos criterios el juez mide cada respuesta. Reescribilos, cambiá cuánto pesan o sumá los tuyos."
-                  : "Este examen no usa rúbrica: cada respuesta se corrige por coincidencia exacta."}
+                  : "Este examen no usa criterios de evaluación: cada respuesta se corrige por coincidencia exacta."}
             </p>
             {frozen && (
               <p className="ws-note amber">
@@ -578,7 +579,7 @@ export function CriteriaStage({
                   <div className="ws-card ws-pad ws-crit-closed">
                     <p className="ws-note">
                       {mcExam
-                        ? "Las preguntas son de opción múltiple: la respuesta del modelo tiene que ser el texto exacto de la opción correcta. No hay rúbrica ni juez, así que no hay criterios que definir."
+                        ? "Las preguntas son de opción múltiple: la respuesta del modelo tiene que ser el texto exacto de la opción correcta. No hay criterios de evaluación ni juez, así que no hay criterios que definir."
                         : "Cada campo se corrige por coincidencia exacta, sin criterios de evaluación."}
                     </p>
                     <p className="ws-note">
@@ -760,7 +761,7 @@ function KeywordEditor({
 }
 
 /** The message the button sends, as a tooltip. */
-const keywordsPromptTitle = "El agente lee el diseño y la rúbrica y escribe las keywords en design.json";
+const keywordsPromptTitle = "El agente lee el diseño y los criterios de evaluación y escribe las keywords en design.json";
 
 /** The rubric, edited in place: every change saves benchmark.yaml at once. */
 function CriteriaEditor({

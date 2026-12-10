@@ -37,14 +37,14 @@ CONCURRENCY = 4
 CRITERIA = [
     {"name": "claridad", "description": "La pregunta se entiende tal como está: se sabe qué se pide y qué abarcaría una respuesta completa."},
     {"name": "relevancia", "description": "Vale la pena preguntarla: toca algo que importa en el campo, no una trivia ni un dato suelto."},
-    {"name": "respaldo", "description": "Puede responderse desde fuentes citables: lo que la pregunta da por hecho es respaldable, no una suposición sin respaldo."},
+    {"name": "respaldo", "description": "El autor verificó que lo que la pregunta da por hecho tiene respaldo en las fuentes citables; el evaluado no las recibe."},
     {"name": "calibre", "description": "Tiene dificultad adecuada a un nivel doctoral: no se responde de memoria ni con una búsqueda superficial."},
     {"name": "discriminacion", "description": "Distingue a un modelo que domina de uno que acierta por atajo: responder de memoria, adivinar o seguir una pista del enunciado no debería alcanzar para pasarla."},
 ]
 
 LEVELS = [{"grade": 0, "description": "No lo cumple"}, {"grade": 1, "description": "Lo cumple"}]
 
-QUALITY_PROMPT = """Sos un juez de calidad de preguntas de examen. Recibís una pregunta de examen (`question`) y una rúbrica (`rubric`) de criterios fijos.
+QUALITY_PROMPT = """Sos un juez de calidad de preguntas de examen. Recibís una pregunta de examen (`question`) y un conjunto de criterios de evaluación (`rubric`) fijos.
 
 Calificás la pregunta en cada criterio de forma independiente: elegí el nivel cuya descripción mejor la describe, y justificá en una o dos frases. No calificás ninguna respuesta: solo la pregunta.
 
