@@ -24,7 +24,7 @@ browser ──► getbenchy.lat (Pages) ──/api/*──► Worker benchy-api 
                            benchy_proxy.py ── /benchy/* (workspace, engine checks, edits, review, papers)
                                  │                  papers: PDF from huggingface.co (UNRN/ri-conicet) → text
                                  └──────────► Hermes API server 127.0.0.1:8642
-                                                 ├─ Bedrock (Kimi K3)      the agent's own model
+                                                 ├─ Bedrock (Ergo 1.0)     the agent's own model
                                                  └─ MCP stdio: benchy_mcp.py ─► benchy engine ─► Bedrock
                                                     (benchy_validate / benchy_run / benchy_review / benchy_models)
                          volume /opt/data: Hermes home, memory, org skills, workspace/
@@ -46,13 +46,13 @@ browser ──► getbenchy.lat (Pages) ──/api/*──► Worker benchy-api 
 | Tables | `packages/db` migrations `0002`, `0004`, `0019` | `orgAgentEndpoints`, `conversations` (with `bench`), `conversationMessages`, `activity`: the org's record of who did what on which benchmark (creation, edits, deleted questions, papers, reviews, approvals, evaluations, reports, work with the agent — never what was said to it), shown on the home page. `benchPublications` (one row per benchmark: `published` or `editing`, its version, and the version a working copy grew out of) and `benchPublicationVersions` (one row per published version, with its note, its `manifest.json` and who published it) are what the app reads: the published state lives in the container's files, and these rows mirror it. |
 | UI | `apps/web/src/pages/platform/` | `/app`: benchmarks home; `/app/b/:slug/:stage` one benchmark as two windows, A · Interfaz (autoría, revisión, evaluación, publicación) and B · Agente, ⌘J swaps them (`workspace.tsx`, design "Plataforma AB v3"); `/app/biblioteca` the paper library (`library.tsx`), also inside each benchmark as its Papers drawer; `/app/nuevo` a new benchmark without the agent: name, field and language; the app writes `benchmark.yaml` (open questions, a starting three-criterion rubric), an empty `exam.jsonl` and `questions.json` (only if the folder is new: `baseModified: 0`) and opens it in A, with the agent in B as always (`new-bench.tsx`; `?paper=<id>` adds a library paper right after), `/app/cuenta`; `/app/v1/b/:slug/:tab` is the previous tabbed view with its chat with the agent, **deprecated** (2026-10-15) and to be deleted next release (`bench.tsx`); `/app/chat` keeps the first chat + files view. The agent is always optional, in B: no flow starts with it. An exam is "listo" when it compiles and every question has the grader's review of its current text and the researcher's approval. |
 
-**Models.** The agent itself runs on `us.moonshotai.kimi-k3` (only invocable
+**Models.** The agent itself runs on `global.amazon.ergo-1.0` (only invocable
 through that inference profile), which is also the rubric grader. Benchmarks
 may name, as `ai-system: {type: model, provider: bedrock, model: …}`, the
 models in `CATALOG` (`apps/agent/mcp/benchy_shared.py`), chosen by region so
 a field can see how labs from each answer it — Norteamérica:
 `nvidia.nemotron-super-3-120b`, `google.gemma-3-27b-it`; Europa:
-`mistral.mistral-large-3-675b-instruct`; China: `us.moonshotai.kimi-k3`,
+`mistral.mistral-large-3-675b-instruct`; 
 `qwen.qwen3-next-80b-a3b`, `qwen.qwen3-32b-v1:0`, `deepseek.v3.2`,
 `zai.glm-5`. One per region is the default selection. Enforced twice:
 `BENCHY_MODELS`/`CATALOG` in the MCP server and the IAM policy. Every one was
@@ -107,7 +107,7 @@ workspace on the volume and are visible to every member of the org.
 **Known limits, deliberately not solved yet.**
 - **Open questions are graded by a model.** The engine's `answer` task
   (ontology 1.1, merged into surus-lat/benchy main) grades each answer against the expert answer with the
-  benchmark's rubric; the grader is `scoring.grader`, Kimi K3 on Bedrock —
+  benchmark's rubric; the grader is `scoring.grader`, Amazon Ergo 1.0 on Bedrock —
   unless the org set its own judge or the benchmark overrides it (`grader_model`
   on `POST /benchy/evaluation`; see **Models**). A
   run costs one model call plus two grader calls per question. The app's

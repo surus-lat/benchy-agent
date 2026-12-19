@@ -46,7 +46,7 @@ function fakeHermes() {
       return { ok: true, models: [], questions: [] };
     },
     async models() {
-      return { provider: "bedrock", models: ["us.moonshotai.kimi-k3", ORG_JUDGE, BENCH_JUDGE] };
+      return { provider: "bedrock", models: ["global.amazon.ergo-1.0", ORG_JUDGE, BENCH_JUDGE] };
     },
     async writeFile(path) {
       return { status: "ok", path, modified: 1 };
@@ -222,7 +222,7 @@ it("starts each evaluation with the judge the config resolves to — override, t
   const { client, calls } = fakeHermes();
   const app = makeApp(client);
   const path = "qa/benchmark.yaml";
-  const models = ["us.moonshotai.kimi-k3"];
+  const models = ["global.amazon.ergo-1.0"];
   const judge = () => calls.filter((c) => c.op === "startEvaluation").map((c) => c.args[2]);
 
   // Nothing configured: no judge travels — the container keeps the benchmark's grader.

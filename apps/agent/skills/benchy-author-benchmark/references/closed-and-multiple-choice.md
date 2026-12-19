@@ -33,7 +33,7 @@ data:
 ai-system:
   type: model
   provider: bedrock
-  model: us.moonshotai.kimi-k3
+  model: global.amazon.ergo-1.0
   parameters: { temperature: 0, max_tokens: 4096 }
 ```
 

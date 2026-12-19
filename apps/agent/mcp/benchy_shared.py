@@ -49,14 +49,14 @@ CATALOG = [
     {"id": "nvidia.nemotron-super-3-120b", "name": "Nemotron Super 3 120B", "maker": "NVIDIA", "region": "Norteamérica"},
     {"id": "google.gemma-3-27b-it", "name": "Gemma 3 27B", "maker": "Google", "region": "Norteamérica"},
     {"id": "mistral.mistral-large-3-675b-instruct", "name": "Mistral Large 3", "maker": "Mistral AI", "region": "Europa"},
-    {"id": "us.moonshotai.kimi-k3", "name": "Kimi K3", "maker": "Moonshot AI", "region": "China"},
+    {"id": "global.amazon.ergo-1.0", "name": "Amazon Ergo 1.0", "maker": "Amazon", "region": "Norteamérica"},
     {"id": "qwen.qwen3-next-80b-a3b", "name": "Qwen3 Next 80B", "maker": "Alibaba", "region": "China"},
     {"id": "qwen.qwen3-32b-v1:0", "name": "Qwen3 32B", "maker": "Alibaba", "region": "China"},
     {"id": "deepseek.v3.2", "name": "DeepSeek V3.2", "maker": "DeepSeek", "region": "China"},
     {"id": "zai.glm-5", "name": "GLM-5", "maker": "Z.ai", "region": "China"},
 ]
 # One per region: what an evaluation runs unless the researcher picks.
-DEFAULT_MODELS = ["nvidia.nemotron-super-3-120b", "mistral.mistral-large-3-675b-instruct", "us.moonshotai.kimi-k3"]
+DEFAULT_MODELS = ["nvidia.nemotron-super-3-120b", "mistral.mistral-large-3-675b-instruct", "global.amazon.ergo-1.0"]
 
 MODELS = [
     m.strip()
@@ -93,7 +93,7 @@ def inside(rel: str) -> Path | None:
 
 
 def model_slug(model: str) -> str:
-    """A model id made safe for a file name: us.moonshotai.kimi-k3 → us.moonshotai.kimi-k3,
+    """A model id made safe for a file name: global.amazon.ergo-1.0 → global.amazon.ergo-1.0,
     qwen.qwen3-32b-v1:0 → qwen.qwen3-32b-v1-0."""
     return "".join(c if c.isalnum() or c in ".-_" else "-" for c in model)
 
