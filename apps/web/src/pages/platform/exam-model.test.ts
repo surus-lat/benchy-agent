@@ -63,7 +63,7 @@ scoring:
             weight: 3
             description: Sitúa el caso.
             levels: { 0: No lo cumple, 1: Lo cumple }
-  grader: { type: model, provider: bedrock, model: us.moonshotai.kimi-k3 }
+  grader: { type: model, provider: bedrock, model: global.amazon.ergo-1.0 }
 data: { path: ./exam.jsonl }
 `;
 
@@ -267,7 +267,7 @@ scoring:
             description: Identifica las ideas centrales.
             levels: { 0: No lo cumple, 1: Lo cumple }
       route: { options: casefold_strip }
-  grader: { type: model, provider: bedrock, model: us.moonshotai.kimi-k3 }
+  grader: { type: model, provider: bedrock, model: global.amazon.ergo-1.0 }
 data: { path: ./exam.jsonl }
 `;
     const mixed = parseBenchDoc(mixedYaml);
@@ -448,7 +448,7 @@ describe("rubric in benchmark.yaml", () => {
     expect(cs.map((c) => [c.weight, c.description])).toEqual([[5, "Nueva."], [4, "Sitúa el caso."]]);
     expect(out.startsWith("# Etnografía andina\n")).toBe(true);
     expect(out).toContain("# la más importante");
-    expect(out).toContain("grader: { type: model, provider: bedrock, model: us.moonshotai.kimi-k3 }");
+    expect(out).toContain("grader: { type: model, provider: bedrock, model: global.amazon.ergo-1.0 }");
   });
 
   it("adds a criterion after the highest c<n>, in the shape the engine reads", () => {
@@ -546,7 +546,7 @@ it("deletes a question and its notes; the questions after it keep their review",
 describe("question quality", () => {
   const quality: Quality = {
     created: 1,
-    grader: { model: "us.moonshotai.kimi-k3" },
+    grader: { model: "global.amazon.ergo-1.0" },
     criteria: ["claridad", "relevancia", "respaldo", "calibre"],
     rows: [
       { index: 0, input: { question: "a?" }, score: 1, criteria: { claridad: { grade: 1, justification: "clara" } }, missed: [] },

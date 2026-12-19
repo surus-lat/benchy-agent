@@ -52,7 +52,7 @@ function fakeHermes(opts: { fail?: "chat" | "session" } = {}) {
     },
     async models() {
       calls.push({ op: "models", args: [] });
-      return { provider: "bedrock", models: ["us.moonshotai.kimi-k3"] };
+      return { provider: "bedrock", models: ["global.amazon.ergo-1.0"] };
     },
     async writeFile(path, content, baseModified) {
       calls.push({ op: "writeFile", args: [path, content, baseModified] });
@@ -308,7 +308,7 @@ it("exposes engine checks, models and the caller's org to members", async () => 
   const { client, calls } = fakeHermes();
   const app = makeApp(client);
   expect((await req(app, "GET", "/api/models")).status).toBe(401);
-  expect(await (await req(app, "GET", "/api/models", ana)).json()).toMatchObject({ models: ["us.moonshotai.kimi-k3"] });
+  expect(await (await req(app, "GET", "/api/models", ana)).json()).toMatchObject({ models: ["global.amazon.ergo-1.0"] });
   expect(await (await req(app, "GET", "/api/workspace/validate?path=x/benchmark.yaml", beto)).json()).toMatchObject({ ok: true });
   expect(await (await req(app, "GET", "/api/workspace/exam?path=x/benchmark.yaml", ana)).json()).toMatchObject({ ok: true });
   expect(await (await req(app, "GET", "/api/workspace/analysis?path=x/benchmark.yaml", beto)).json()).toMatchObject({ ok: true, models: [] });
@@ -436,7 +436,7 @@ it("starts an evaluation in the container, refuses a second one while it runs, a
   const refused = await req(app, "POST", "/api/workspace/evaluation", ana, { path, models: ["nope"] });
   expect(((await refused.json()) as { ok: boolean }).ok).toBe(false);
 
-  const started = await req(app, "POST", "/api/workspace/evaluation", ana, { path, models: ["us.moonshotai.kimi-k3", "zai.glm-5"] });
+  const started = await req(app, "POST", "/api/workspace/evaluation", ana, { path, models: ["global.amazon.ergo-1.0", "zai.glm-5"] });
   expect(started.status).toBe(200);
   expect(((await started.json()) as { evaluation: { state: string } }).evaluation.state).toBe("running");
   const again = await req(app, "POST", "/api/workspace/evaluation", beto, { path, models: ["zai.glm-5"] });
@@ -446,11 +446,11 @@ it("starts an evaluation in the container, refuses a second one while it runs, a
 
   const status = await req(app, "GET", `/api/workspace/evaluation?path=${path}`, beto);
   expect(((await status.json()) as { evaluation: { state: string } }).evaluation.state).toBe("running");
-  expect(calls.filter((x) => x.op === "startEvaluation").map((x) => x.args[1])).toEqual([["nope"], ["us.moonshotai.kimi-k3", "zai.glm-5"], ["zai.glm-5"]]);
+  expect(calls.filter((x) => x.op === "startEvaluation").map((x) => x.args[1])).toEqual([["nope"], ["global.amazon.ergo-1.0", "zai.glm-5"], ["zai.glm-5"]]);
 
   const res = await req(app, "GET", "/api/activity?bench=qa", ana);
   const { activity } = (await res.json()) as { activity: { kind: string; detail: string }[] };
-  expect(activity.map((a) => `${a.kind}|${a.detail}`)).toEqual(["evaluate|evaluó 2 modelos: us.moonshotai.kimi-k3, zai.glm-5"]);
+  expect(activity.map((a) => `${a.kind}|${a.detail}`)).toEqual(["evaluate|evaluó 2 modelos: global.amazon.ergo-1.0, zai.glm-5"]);
   expect((await req(makeApp(null), "GET", `/api/workspace/evaluation?path=${path}`, ana)).status).toBe(503);
 });
 

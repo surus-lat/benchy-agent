@@ -31,13 +31,13 @@ scoring:
             weight: 3
             description: Sitúa el caso en su contexto histórico y regional.
             levels: { 0: No lo cumple, 1: Lo cumple }
-  grader: { type: model, provider: bedrock, model: us.moonshotai.kimi-k3 }
+  grader: { type: model, provider: bedrock, model: global.amazon.ergo-1.0 }
 data:
   path: ./exam.jsonl
 ai-system:
   type: model
   provider: bedrock
-  model: us.moonshotai.kimi-k3
+  model: global.amazon.ergo-1.0
   parameters: { temperature: 0, max_tokens: 4096 }
 ```
 

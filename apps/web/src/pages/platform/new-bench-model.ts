@@ -112,7 +112,7 @@ export const STARTER_CRITERIA: [number, string][] = [
   [2, "Sitúa la respuesta en su contexto (autores, período, lugar) como lo hace la respuesta experta."],
 ];
 
-const MODEL = "us.moonshotai.kimi-k3";
+const MODEL = "global.amazon.ergo-1.0";
 
 /** benchmark.yaml for an exam where open and multiple-choice questions coexist (the
  *  shape the editors read as both kinds at once): open rows are judged by the rubric

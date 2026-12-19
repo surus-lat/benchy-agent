@@ -10,8 +10,8 @@
 
 model:
   provider: bedrock
-  # Kimi K3 is only invocable through its cross-region inference profile.
-  default: us.moonshotai.kimi-k3
+  # Amazon Ergo 1.0 is only invocable through its cross-region inference profile.
+  default: global.amazon.ergo-1.0
 
 bedrock:
   region: us-east-1

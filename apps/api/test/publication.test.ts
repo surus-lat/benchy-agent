@@ -288,7 +288,7 @@ it("a published benchmark's definition is locked; its results are not", async ()
   const evaluation = await app.request("/api/workspace/evaluation", {
     method: "POST",
     headers: headers(ana),
-    body: JSON.stringify({ path: "medrag/benchmark.yaml", models: ["us.moonshotai.kimi-k3"] }),
+    body: JSON.stringify({ path: "medrag/benchmark.yaml", models: ["global.amazon.ergo-1.0"] }),
   });
   expect(evaluation.status).toBe(200);
 });
