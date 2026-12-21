@@ -4,7 +4,7 @@ import { drizzle } from "drizzle-orm/d1";
 import { eq } from "drizzle-orm";
 import { schema } from "@benchy/db";
 import { createConversationsApp, type CurrentUser } from "../src/conversations";
-import { HermesError, type HermesClient } from "../src/hermes";
+import { HermesError, type HermesClient, type HermesSessionMessage } from "../src/hermes";
 import type { Paper } from "../src/library";
 
 // The Worker side of the agent: auth, per-user scoping, org routing from the
@@ -23,6 +23,7 @@ function fakeHermes(opts: { fail?: "chat" | "session" } = {}) {
   const calls: Call[] = [];
   let sessions = 0;
   let running = false;
+  let sessionMessages: HermesSessionMessage[] = [];
   const client: HermesClient = {
     async createSession(userId) {
       calls.push({ op: "createSession", args: [userId] });
@@ -33,6 +34,10 @@ function fakeHermes(opts: { fail?: "chat" | "session" } = {}) {
       calls.push({ op: "chat", args: [sessionId, userId, message, speaker] });
       if (opts.fail === "chat") throw new HermesError("agent timed out", 504);
       return { reply: `eco: ${message}`, usage: { input_tokens: 1 } };
+    },
+    async sessionMessages(sessionId, limit) {
+      calls.push({ op: "sessionMessages", args: [sessionId, limit] });
+      return sessionMessages;
     },
     async listFiles() {
       calls.push({ op: "listFiles", args: [] });
@@ -120,7 +125,13 @@ function fakeHermes(opts: { fail?: "chat" | "session" } = {}) {
         : null;
     },
   };
-  return { client, calls };
+  return {
+    client,
+    calls,
+    setSessionMessages(messages: HermesSessionMessage[]) {
+      sessionMessages = messages;
+    },
+  };
 }
 
 function makeApp(hermes: HermesClient | null, orgsSeen: string[] = []) {
@@ -266,6 +277,247 @@ it("rejects a second turn while one is in flight, and reclaims a stale lock", as
   const longAgo = new Date(Date.now() - 60 * 60 * 1000);
   await db.update(schema.conversations).set({ turnStartedAt: longAgo }).where(eq(schema.conversations.id, id));
   expect((await req(app, "POST", `/api/conversations/${id}/turns`, ana, { message: "x" })).status).toBe(200);
+});
+
+it("recovers a finished turn when the conversation is read, and clears its lock", async () => {
+  const { client, calls, setSessionMessages } = fakeHermes();
+  const app = makeApp(client);
+  const { id } = (await (await req(app, "POST", "/api/conversations", ana, {})).json()) as { id: string };
+  const lock = new Date();
+  await db.update(schema.conversations).set({ turnStartedAt: lock }).where(eq(schema.conversations.id, id));
+  await db.insert(schema.conversationMessages).values({
+    id: "msg_pending",
+    conversationId: id,
+    role: "user",
+    content: "Escribime una pregunta abierta",
+    createdAt: lock,
+  });
+  const lockSeconds = lock.getTime() / 1000;
+  setSessionMessages([
+    { id: 10, role: "user", content: "Escribime una pregunta abierta", timestamp: lockSeconds + 0.1 },
+    { id: 11, role: "assistant", content: "", tool_calls: [{ id: "call_1" }], timestamp: lockSeconds + 1 },
+    { id: 12, role: "tool", content: "archivo escrito", timestamp: lockSeconds + 2 },
+    { id: 13, role: "assistant", content: "La respuesta recuperada", timestamp: lockSeconds + 3 },
+  ]);
+
+  const res = await req(app, "GET", `/api/conversations/${id}/messages`, ana);
+  expect(res.status).toBe(200);
+  const body = (await res.json()) as { messages: { role: string; content: string }[] };
+  expect(body.messages.map((m) => [m.role, m.content])).toEqual([
+    ["user", "Escribime una pregunta abierta"],
+    ["assistant", "La respuesta recuperada"],
+  ]);
+  const [row] = await db.select().from(schema.conversations).where(eq(schema.conversations.id, id));
+  expect(row.turnStartedAt).toBeNull();
+  expect(row.title).toBe("Escribime una pregunta abierta");
+  expect(calls.some((c) => c.op === "sessionMessages")).toBe(true);
+
+  // Reading again must not duplicate the recovered reply.
+  const again = (await (await req(app, "GET", `/api/conversations/${id}/messages`, ana)).json()) as {
+    messages: { role: string }[];
+  };
+  expect(again.messages.map((m) => m.role)).toEqual(["user", "assistant"]);
+});
+
+it("recovers a finished turn after a failed Worker already cleared its lock", async () => {
+  const { client, setSessionMessages } = fakeHermes();
+  const app = makeApp(client);
+  const { id } = (await (await req(app, "POST", "/api/conversations", ana, {})).json()) as { id: string };
+  const askedAt = new Date();
+  await db.insert(schema.conversationMessages).values({
+    id: "msg_lock_cleared",
+    conversationId: id,
+    role: "user",
+    content: "pregunta sin respuesta",
+    createdAt: askedAt,
+  });
+  const askedSeconds = askedAt.getTime() / 1000;
+  setSessionMessages([
+    { id: 10, role: "user", content: "pregunta sin respuesta", timestamp: askedSeconds + 0.1 },
+    { id: 11, role: "assistant", content: "respuesta que llegó tarde", timestamp: askedSeconds + 2 },
+  ]);
+
+  const res = await req(app, "GET", `/api/conversations/${id}/messages`, ana);
+  expect(res.status).toBe(200);
+  const body = (await res.json()) as { messages: { role: string; content: string }[] };
+  expect(body.messages.map((m) => [m.role, m.content])).toEqual([
+    ["user", "pregunta sin respuesta"],
+    ["assistant", "respuesta que llegó tarde"],
+  ]);
+});
+
+it("recovers the missing answer before accepting the next turn, even inside the stale window", async () => {
+  const { client, calls, setSessionMessages } = fakeHermes();
+  const app = makeApp(client);
+  const { id } = (await (await req(app, "POST", "/api/conversations", ana, {})).json()) as { id: string };
+  const lock = new Date();
+  await db.update(schema.conversations).set({ turnStartedAt: lock }).where(eq(schema.conversations.id, id));
+  await db.insert(schema.conversationMessages).values({
+    id: "msg_pending",
+    conversationId: id,
+    role: "user",
+    content: "pregunta anterior",
+    createdAt: lock,
+  });
+  const lockSeconds = lock.getTime() / 1000;
+  setSessionMessages([
+    { id: 10, role: "user", content: "pregunta anterior", timestamp: lockSeconds + 0.1 },
+    { id: 11, role: "assistant", content: "respuesta anterior", timestamp: lockSeconds + 2 },
+  ]);
+
+  const res = await req(app, "POST", `/api/conversations/${id}/turns`, ana, { message: "pregunta nueva" });
+  expect(res.status).toBe(200);
+  expect(await res.json()).toMatchObject({ reply: "eco: pregunta nueva" });
+
+  const body = (await (await req(app, "GET", `/api/conversations/${id}/messages`, ana)).json()) as {
+    messages: { role: string; content: string }[];
+  };
+  expect(body.messages.map((m) => [m.role, m.content])).toEqual([
+    ["user", "pregunta anterior"],
+    ["assistant", "respuesta anterior"],
+    ["user", "pregunta nueva"],
+    ["assistant", "eco: pregunta nueva"],
+  ]);
+  const [row] = await db.select().from(schema.conversations).where(eq(schema.conversations.id, id));
+  expect(row.turnStartedAt).toBeNull();
+  expect(calls.map((c) => c.op)).toContain("sessionMessages");
+});
+
+it("does not mistake an older identical prompt for the turn holding the lock", async () => {
+  const { client, setSessionMessages } = fakeHermes();
+  const app = makeApp(client);
+  const { id } = (await (await req(app, "POST", "/api/conversations", ana, {})).json()) as { id: string };
+  const lock = new Date();
+  await db.update(schema.conversations).set({ turnStartedAt: lock }).where(eq(schema.conversations.id, id));
+  await db.insert(schema.conversationMessages).values({
+    id: "msg_repeated",
+    conversationId: id,
+    role: "user",
+    content: "la misma pregunta",
+    createdAt: lock,
+  });
+  const lockSeconds = lock.getTime() / 1000;
+  setSessionMessages([
+    { id: 10, role: "user", content: "la misma pregunta", timestamp: lockSeconds - 10 },
+    { id: 11, role: "assistant", content: "respuesta del turno anterior", timestamp: lockSeconds - 9 },
+  ]);
+
+  expect((await req(app, "POST", `/api/conversations/${id}/turns`, ana, { message: "otro" })).status).toBe(409);
+  const body = (await (await req(app, "GET", `/api/conversations/${id}/messages`, ana)).json()) as {
+    messages: { role: string; content: string }[];
+  };
+  expect(body.messages.map((m) => [m.role, m.content])).toEqual([["user", "la misma pregunta"]]);
+  const [row] = await db.select().from(schema.conversations).where(eq(schema.conversations.id, id));
+  expect(row.turnStartedAt).not.toBeNull();
+});
+
+it("saves a late answer before accepting the next turn when no lock remains", async () => {
+  const { client, setSessionMessages } = fakeHermes();
+  const app = makeApp(client);
+  const { id } = (await (await req(app, "POST", "/api/conversations", ana, {})).json()) as { id: string };
+  const askedAt = new Date();
+  await db.insert(schema.conversationMessages).values({
+    id: "msg_late",
+    conversationId: id,
+    role: "user",
+    content: "pregunta anterior",
+    createdAt: askedAt,
+  });
+  const askedSeconds = askedAt.getTime() / 1000;
+  setSessionMessages([
+    { id: 10, role: "user", content: "pregunta anterior", timestamp: askedSeconds + 0.1 },
+    { id: 11, role: "assistant", content: "respuesta tardía", timestamp: askedSeconds + 2 },
+  ]);
+
+  const res = await req(app, "POST", `/api/conversations/${id}/turns`, ana, { message: "pregunta nueva" });
+  expect(res.status).toBe(200);
+  expect(await res.json()).toMatchObject({ reply: "eco: pregunta nueva" });
+  const body = (await (await req(app, "GET", `/api/conversations/${id}/messages`, ana)).json()) as {
+    messages: { role: string; content: string }[];
+  };
+  expect(body.messages.map((m) => [m.role, m.content])).toEqual([
+    ["user", "pregunta anterior"],
+    ["assistant", "respuesta tardía"],
+    ["user", "pregunta nueva"],
+    ["assistant", "eco: pregunta nueva"],
+  ]);
+});
+
+it("takes over a dead lock whose turn never reached the agent", async () => {
+  const { client, setSessionMessages } = fakeHermes();
+  const app = makeApp(client);
+  const { id } = (await (await req(app, "POST", "/api/conversations", ana, {})).json()) as { id: string };
+  const lock = new Date(Date.now() - 3 * 60 * 1000);
+  await db.update(schema.conversations).set({ turnStartedAt: lock }).where(eq(schema.conversations.id, id));
+  await db.insert(schema.conversationMessages).values({
+    id: "msg_never_sent",
+    conversationId: id,
+    role: "user",
+    content: "pregunta que no llegó",
+    createdAt: lock,
+  });
+  // The session exists but has no user message for this lock.
+  setSessionMessages([]);
+
+  const res = await req(app, "POST", `/api/conversations/${id}/turns`, ana, { message: "reintento" });
+  expect(res.status).toBe(200);
+  expect(await res.json()).toMatchObject({ reply: "eco: reintento" });
+  const body = (await (await req(app, "GET", `/api/conversations/${id}/messages`, ana)).json()) as {
+    messages: { role: string; content: string }[];
+  };
+  expect(body.messages.map((m) => [m.role, m.content])).toEqual([
+    ["user", "pregunta que no llegó"],
+    ["user", "reintento"],
+    ["assistant", "eco: reintento"],
+  ]);
+  const [row] = await db.select().from(schema.conversations).where(eq(schema.conversations.id, id));
+  expect(row.turnStartedAt).toBeNull();
+});
+
+it("releases a dead lock on read when there is no answer to recover", async () => {
+  const { client, setSessionMessages } = fakeHermes();
+  const app = makeApp(client);
+  const { id } = (await (await req(app, "POST", "/api/conversations", ana, {})).json()) as { id: string };
+  const lock = new Date(Date.now() - 3 * 60 * 1000);
+  await db.update(schema.conversations).set({ turnStartedAt: lock }).where(eq(schema.conversations.id, id));
+  await db.insert(schema.conversationMessages).values({
+    id: "msg_dead",
+    conversationId: id,
+    role: "user",
+    content: "no llegó al agente",
+    createdAt: lock,
+  });
+  setSessionMessages([]);
+
+  const res = await req(app, "GET", `/api/conversations/${id}/messages`, ana);
+  expect(res.status).toBe(200);
+  const [row] = await db.select().from(schema.conversations).where(eq(schema.conversations.id, id));
+  expect(row.turnStartedAt).toBeNull();
+});
+
+it("does not steal a lock from a turn that is still working", async () => {
+  const { client, setSessionMessages } = fakeHermes();
+  const app = makeApp(client);
+  const { id } = (await (await req(app, "POST", "/api/conversations", ana, {})).json()) as { id: string };
+  const lock = new Date();
+  await db.update(schema.conversations).set({ turnStartedAt: lock }).where(eq(schema.conversations.id, id));
+  await db.insert(schema.conversationMessages).values({
+    id: "msg_working",
+    conversationId: id,
+    role: "user",
+    content: "trabajo largo",
+    createdAt: lock,
+  });
+  const lockSeconds = lock.getTime() / 1000;
+  setSessionMessages([
+    { id: 10, role: "user", content: "trabajo largo", timestamp: lockSeconds + 0.1 },
+    { id: 11, role: "assistant", content: "", tool_calls: [{ id: "call_1" }], timestamp: lockSeconds + 1 },
+    { id: 12, role: "tool", content: "resultado parcial", timestamp: lockSeconds + 2 },
+  ]);
+
+  expect((await req(app, "POST", `/api/conversations/${id}/turns`, ana, { message: "otro" })).status).toBe(409);
+  const [row] = await db.select().from(schema.conversations).where(eq(schema.conversations.id, id));
+  expect(row.turnStartedAt).not.toBeNull();
 });
 
 it("releases the lock and reports a timeout when Hermes fails mid-turn", async () => {
