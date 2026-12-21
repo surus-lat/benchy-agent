@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { signOut, useSession } from "@/lib/auth-client";
+import { getImpersonateOrg, getImpersonateOrgName, setImpersonateOrg } from "../platform/impersonate";
 import { elapsedText, useElapsed, workingText } from "./working";
 import { api, errorText, type Conversation, type FileContent, type Message, type WorkspaceFile } from "./api";
 import "./app.css";
@@ -137,6 +138,17 @@ export default function AgentApp() {
 
   return (
     <div className="ba-app">
+      {getImpersonateOrg() && (
+        <div
+          role="status"
+          style={{ background: "#1a1a2e", borderBottom: "2px solid var(--amber)", padding: "8px 16px", fontSize: 13 }}
+        >
+          Viendo como: <strong>{getImpersonateOrgName() || getImpersonateOrg()}</strong>
+          <button className="ba-pill" style={{ marginLeft: 12 }} onClick={() => setImpersonateOrg(null)}>
+            Salir de la vista
+          </button>
+        </div>
+      )}
       <header className="ba-top">
         <button className="ba-icon-btn ba-only-narrow" onClick={() => setPanel(panel === "chats" ? "none" : "chats")} aria-label="Conversaciones">
           ☰
