@@ -3,7 +3,7 @@ import { z } from "zod";
 import { and, asc, desc, eq, gt, isNull, lt, or, sql } from "drizzle-orm";
 import type { DrizzleD1Database } from "drizzle-orm/d1";
 import { schema } from "@benchy/db";
-import { HermesError, type HermesClient } from "./hermes";
+import { HermesError, type HermesClient, type HermesSessionMessage } from "./hermes";
 import { semanticScan, type Paper } from "./library";
 import { questionHash, firstText } from "./peer-review";
 
@@ -33,6 +33,26 @@ const MAX_PDF_BYTES = 24 * 1024 * 1024;
  *  is reclaimable. Always past TURN_TIMEOUT_MS: reclaiming while the turn's HTTP
  *  call is still open would let a second turn race the first on one conversation. */
 const STALE_TURN_MS = 26 * 60 * 1000;
+
+/** Clock skew tolerated when matching a Hermes session user message to the
+ *  turn that holds the lock. The Worker and the container are separate clocks. */
+const CLOCK_SKEW_S = 2;
+
+/** How long a lock with no matching user message in Hermes is left alone. The
+ *  Worker writes the user row before calling the agent, so a healthy turn is
+ *  visible there almost immediately; two minutes covers a slow hop without
+ *  letting a turn that never reached the agent block the conversation. */
+const ABANDONED_TURN_MS = 2 * 60 * 1000;
+
+/** The result of reconciling the lock with the agent's own session. */
+type TurnRecovery = {
+  /** The missing assistant reply was just recovered from Hermes. */
+  recovered: boolean;
+  /** The lock may be taken over by the caller. True when the answer was
+   *  recovered, or when the agent provably never received the turn. */
+  resolved: boolean;
+  lock: Date | null;
+};
 
 /** A benchmark is a top-level workspace folder; the container checks it has a benchmark.yaml. */
 const BENCH = /^[^./\\][^/\\]{0,99}$/;
@@ -123,6 +143,24 @@ export function speakerLine(user: CurrentUser): string {
 function titleFrom(message: string): string {
   const line = message.replace(/\s+/g, " ").trim();
   return line.length > 60 ? line.slice(0, 57) + "…" : line;
+}
+
+/** A finished answer: Hermes writes assistant messages that carry tool calls
+ *  while it works, then a final one with content and no tool calls. */
+function isFinalAssistant(m: HermesSessionMessage): boolean {
+  return (
+    m.role === "assistant" &&
+    typeof m.content === "string" &&
+    m.content.trim().length > 0 &&
+    (!Array.isArray(m.tool_calls) || m.tool_calls.length === 0)
+  );
+}
+
+/** The reply id derived from the user message it answers. Both the normal
+ *  Worker path and the recovery path use it, so if the Worker is merely slow
+ *  and finishes after a recovery, its insert is a no-op instead of a duplicate. */
+function replyIdFor(userMessageId: string): string {
+  return `${userMessageId}_reply`;
 }
 
 export function createConversationsApp(deps: ConversationsDeps) {
@@ -218,18 +256,48 @@ export function createConversationsApp(deps: ConversationsDeps) {
     const user = c.get("user");
     const conversation = await ownConversation(c.req.param("id"), user.id);
     if (!conversation) return c.json({ error: "NOT_FOUND" }, 404);
-    const messages = await db
-      .select({
-        id: schema.conversationMessages.id,
-        role: schema.conversationMessages.role,
-        content: schema.conversationMessages.content,
-        createdAt: schema.conversationMessages.createdAt,
-      })
-      .from(schema.conversationMessages)
-      .where(eq(schema.conversationMessages.conversationId, conversation.id))
-      // Insertion order, not createdAt: timestamps are whole seconds, so a
-      // question and its reply often share one and would sort by random id.
-      .orderBy(asc(sql`rowid`));
+
+    const readMessages = () =>
+      db
+        .select({
+          id: schema.conversationMessages.id,
+          role: schema.conversationMessages.role,
+          content: schema.conversationMessages.content,
+          createdAt: schema.conversationMessages.createdAt,
+        })
+        .from(schema.conversationMessages)
+        .where(eq(schema.conversationMessages.conversationId, conversation.id))
+        // Insertion order, not createdAt: timestamps are whole seconds, so a
+        // question and its reply often share one and would sort by random id.
+        .orderBy(asc(sql`rowid`));
+
+    let messages = await readMessages();
+
+    // The Worker can die after Hermes answered but before it wrote the reply:
+    // the browser then sees the user's question with no answer. The lock may
+    // still be there (hard kill) or already cleared (timeout/error path), so
+    // both shapes need reconciliation. With no lock and a trailing assistant
+    // message there is nothing to do, and no agent call is made.
+    if (conversation.turnStartedAt || messages[messages.length - 1]?.role === "user") {
+      try {
+        const agent = await deps.agentFor(user.orgId);
+        if (agent) {
+          const recovery = await recoverBestEffort(conversation, agent);
+          if (recovery.recovered) messages = await readMessages();
+          // `resolved` also covers a lock whose turn provably never reached
+          // the agent (or whose session is gone). There is no answer to wait
+          // for, so a page read releases it instead of leaving the user stuck
+          // until STALE_TURN_MS.
+          if (recovery.resolved && recovery.lock) {
+            await clearRecoveredLock(conversation.id, user.id, recovery.lock);
+          }
+        }
+      } catch (err) {
+        // A read must keep working even if the agent cannot be reached. The
+        // stale-lock path is still there; the turn is not made worse.
+        console.error("turn recovery on read failed", err);
+      }
+    }
     return c.json({ messages });
   });
 
@@ -245,11 +313,27 @@ export function createConversationsApp(deps: ConversationsDeps) {
     const agent = await deps.agentFor(user.orgId);
     if (!agent) return c.json({ error: "AGENT_NOT_PROVISIONED" }, 503);
 
+    // A previous turn may have finished in Hermes while its Worker died
+    // before writing the reply. Recover it first: then the conversation is
+    // readable and the lock can be taken over even inside STALE_TURN_MS. This
+    // also covers the timeout path, which cleared the lock before dying.
+    const recovery = await recoverBestEffort(conversation, agent);
+
     // Take the per-conversation lock atomically; a second turn gets 409.
+    // The extra `turnStartedAt = recovered.lock` arm is a compare-and-swap:
+    // it takes over only the exact lock whose answer was just recovered, not
+    // a different lock another request installed in the meantime.
     const now = new Date();
+    // Keep the replacement lock distinguishable from the old one even when
+    // both fall in the same whole second: an old Worker finishing late must
+    // not clear this turn's lock with its own conditional UPDATE.
+    const lockAt =
+      recovery.recovered && recovery.lock && now.getTime() <= recovery.lock.getTime() + 1000
+        ? new Date(recovery.lock.getTime() + 1000)
+        : now;
     const locked = await db
       .update(schema.conversations)
-      .set({ turnStartedAt: now })
+      .set({ turnStartedAt: lockAt })
       .where(
         and(
           eq(schema.conversations.id, conversation.id),
@@ -257,6 +341,9 @@ export function createConversationsApp(deps: ConversationsDeps) {
           or(
             isNull(schema.conversations.turnStartedAt),
             lt(schema.conversations.turnStartedAt, new Date(now.getTime() - STALE_TURN_MS)),
+            recovery.resolved && recovery.lock
+              ? eq(schema.conversations.turnStartedAt, recovery.lock)
+              : undefined,
           ),
         ),
       )
@@ -264,12 +351,13 @@ export function createConversationsApp(deps: ConversationsDeps) {
     if (locked.length === 0) return c.json({ error: "TURN_IN_PROGRESS" }, 409);
 
     try {
+      const userMessageId = newId("msg_");
       await db.insert(schema.conversationMessages).values({
-        id: newId("msg_"),
+        id: userMessageId,
         conversationId: conversation.id,
         role: "user",
         content: message,
-        createdAt: now,
+        createdAt: lockAt,
       });
 
       // The agent edits these same files with its own tools, where no HTTP gate
@@ -309,13 +397,18 @@ export function createConversationsApp(deps: ConversationsDeps) {
       }
 
       const repliedAt = new Date();
-      await db.insert(schema.conversationMessages).values({
-        id: newId("msg_"),
-        conversationId: conversation.id,
-        role: "assistant",
-        content: turn.reply,
-        createdAt: repliedAt,
-      });
+      await db
+        .insert(schema.conversationMessages)
+        .values({
+          id: replyIdFor(userMessageId),
+          conversationId: conversation.id,
+          role: "assistant",
+          content: turn.reply,
+          createdAt: repliedAt,
+        })
+        // A recovery may have persisted this same answer while the agent's
+        // HTTP call was finishing. Same id: one row, whichever path gets there.
+        .onConflictDoNothing();
       await db
         .update(schema.conversations)
         .set({ updatedAt: repliedAt, title: conversation.title ?? titleFrom(message) })
@@ -326,10 +419,17 @@ export function createConversationsApp(deps: ConversationsDeps) {
       }
       return c.json({ reply: turn.reply, usage: turn.usage });
     } finally {
+      // Clear only our own lock. If a slow turn was reclaimed or recovered by
+      // another request, that newer lock belongs to somebody else.
       await db
         .update(schema.conversations)
         .set({ turnStartedAt: null })
-        .where(eq(schema.conversations.id, conversation.id));
+        .where(
+          and(
+            eq(schema.conversations.id, conversation.id),
+            eq(schema.conversations.turnStartedAt, lockAt),
+          ),
+        );
     }
   });
 
@@ -1263,6 +1363,166 @@ export function createConversationsApp(deps: ConversationsDeps) {
       .where(and(eq(schema.conversations.id, id), eq(schema.conversations.userId, userId)))
       .limit(1);
     return row ?? null;
+  }
+
+  async function recoverBestEffort(
+    conversation: NonNullable<Awaited<ReturnType<typeof ownConversation>>>,
+    agent: HermesClient,
+  ): Promise<TurnRecovery> {
+    try {
+      return await recoverCompletedTurn(conversation, agent);
+    } catch (err) {
+      // The lock logic below still applies; recovery is a bonus, never a
+      // reason to make a working read or turn fail.
+      console.error("turn recovery failed", err);
+      return { recovered: false, resolved: false, lock: conversation.turnStartedAt };
+    }
+  }
+
+  /**
+   * If the Worker died after Hermes answered, the answer is still in the
+   * session but not in D1. Find the pending user turn in the latest session
+   * page, take the final assistant message before the next user, and persist
+   * it with the deterministic reply id. Matching the user text AND requiring
+   * it to have arrived after the lock (or, when a failed Worker already
+   * cleared the lock, after the D1 user row) is what prevents an older
+   * identical prompt from being mistaken for the current one.
+   */
+  async function recoverCompletedTurn(
+    conversation: NonNullable<Awaited<ReturnType<typeof ownConversation>>>,
+    agent: HermesClient,
+  ): Promise<TurnRecovery> {
+    const lock = conversation.turnStartedAt;
+    const lastTwo = await db
+      .select({
+        id: schema.conversationMessages.id,
+        role: schema.conversationMessages.role,
+        content: schema.conversationMessages.content,
+        createdAt: schema.conversationMessages.createdAt,
+      })
+      .from(schema.conversationMessages)
+      .where(eq(schema.conversationMessages.conversationId, conversation.id))
+      .orderBy(desc(sql`rowid`))
+      .limit(2);
+    const last = lastTwo[0];
+    if (lock && last?.role === "assistant") {
+      // A previous recovery already persisted this exact deterministic reply;
+      // only its lock clear may have been lost. Do not re-read the session.
+      const parent = lastTwo[1];
+      if (
+        lockIsAbandoned(lock) &&
+        parent?.role === "user" &&
+        last.id === replyIdFor(parent.id) &&
+        last.createdAt.getTime() >= lock.getTime() - CLOCK_SKEW_S * 1000
+      ) {
+        return { recovered: true, resolved: true, lock };
+      }
+      // No user row follows the assistant: either this reply belongs to the
+      // previous turn or the Worker died between taking the lock and writing
+      // the current one. Only the old-lock case is safe to take over.
+      return { recovered: false, resolved: lockIsAbandoned(lock), lock };
+    }
+    if (!last || last.role !== "user") {
+      return {
+        recovered: false,
+        resolved: lock ? lockIsAbandoned(lock) : false,
+        lock,
+      };
+    }
+
+    // With no lock, the D1 user row is the only reference for when this turn
+    // started. A Worker that timed out clears the lock but the agent may still
+    // finish; the row stays as the anchor for recovering that answer.
+    const reference = lock ?? last.createdAt;
+    const referenceSeconds = reference.getTime() / 1000 - CLOCK_SKEW_S;
+
+    // Ask for the largest page the API allows. If it comes back full we cannot
+    // prove the current user message is absent, so the caller stays on the
+    // stale-lock fallback instead of racing a turn with a long tool history.
+    const sessionMessages = await agent.sessionMessages(conversation.hermesSessionId, 500);
+    const completePage = sessionMessages.length < 500;
+
+    // Newest matching user message: a repeated prompt must not resolve to the
+    // previous occurrence, which may have an answer while this turn is running.
+    let userIndex = -1;
+    for (let i = sessionMessages.length - 1; i >= 0; i--) {
+      const m = sessionMessages[i];
+      if (m.role !== "user" || typeof m.timestamp !== "number" || m.timestamp < referenceSeconds) continue;
+      const content = typeof m.content === "string" ? m.content : "";
+      if (content === last.content || content.endsWith(last.content)) {
+        userIndex = i;
+        break;
+      }
+    }
+    if (userIndex < 0) {
+      // No user message reached Hermes after this reference. If the page is
+      // complete and the lock is old enough, the turn never reached the agent
+      // (or its session is gone) and may be retried without waiting 26 min.
+      return {
+        recovered: false,
+        resolved: lock ? completePage && lockIsAbandoned(lock) : false,
+        lock,
+      };
+    }
+
+    // Only the answer to THIS turn: stop at the next user message. A final
+    // assistant message is the last one with no tool calls before that.
+    let reply: HermesSessionMessage | null = null;
+    for (let i = userIndex + 1; i < sessionMessages.length; i++) {
+      const m = sessionMessages[i];
+      if (m.role === "user") break;
+      // The answer has to belong to this reference, not to an identical
+      // earlier prompt that happened to finish just before it.
+      if (
+        isFinalAssistant(m) &&
+        typeof m.timestamp === "number" &&
+        m.timestamp >= referenceSeconds
+      ) {
+        reply = m;
+      }
+    }
+    // The user message is in Hermes, so the turn did reach the agent. No
+    // final answer yet means it is still running: never steal this lock.
+    if (!reply) return { recovered: false, resolved: false, lock };
+
+    const repliedAt =
+      typeof reply.timestamp === "number" && Number.isFinite(reply.timestamp)
+        ? new Date(reply.timestamp * 1000)
+        : new Date();
+    await db
+      .insert(schema.conversationMessages)
+      .values({
+        id: replyIdFor(last.id),
+        conversationId: conversation.id,
+        role: "assistant",
+        content: reply.content as string,
+        createdAt: repliedAt,
+      })
+      .onConflictDoNothing();
+    await db
+      .update(schema.conversations)
+      .set({ updatedAt: repliedAt, title: conversation.title ?? titleFrom(last.content) })
+      .where(eq(schema.conversations.id, conversation.id));
+    return { recovered: true, resolved: lock !== null, lock };
+  }
+
+  function lockIsAbandoned(lock: Date): boolean {
+    return Date.now() - lock.getTime() >= ABANDONED_TURN_MS;
+  }
+
+  /** Release only the lock we proved finished; never a newer one installed by
+   *  another request since it was read. */
+  async function clearRecoveredLock(conversationId: string, userId: string, lock: Date) {
+    await db
+      .update(schema.conversations)
+      .set({ turnStartedAt: null })
+      .where(
+        and(
+          eq(schema.conversations.id, conversationId),
+          eq(schema.conversations.userId, userId),
+          eq(schema.conversations.turnStartedAt, lock),
+        ),
+      );
   }
 
   /** The judge for one benchmark's next evaluation, always within the caller's

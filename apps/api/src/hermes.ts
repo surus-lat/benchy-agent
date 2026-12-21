@@ -12,6 +12,9 @@ export interface HermesClient {
   createSession(userId: string): Promise<string>;
   /** One synchronous agent turn in an existing session. */
   chat(sessionId: string, userId: string, message: string, speaker: string): Promise<HermesTurn>;
+  /** The latest messages of a session, for recovering a turn whose Worker
+   *  died after Hermes answered but before it persisted the reply. */
+  sessionMessages(sessionId: string, limit?: number): Promise<HermesSessionMessage[]>;
   /** The org workspace (benchmarks, exams, runs), via the container's /benchy routes. */
   listFiles(): Promise<{ files: WorkspaceFile[]; truncated: boolean }>;
   /** One workspace file, or null if it does not exist. */
@@ -61,6 +64,17 @@ export interface HermesClient {
 
 /** Started; busy (one is already running, its state in `body`); or refused by the engine (why in `body`). */
 export type StartResult = { status: "started" | "busy" | "refused"; body: unknown };
+
+/** One message of a Hermes session. The API returns the latest page in
+ *  chronological order; tool calls and tool results are messages too, so a
+ *  finished answer is an assistant message with no tool_calls. */
+export type HermesSessionMessage = {
+  id?: number | string;
+  role?: string;
+  content?: string | null;
+  timestamp?: number;
+  tool_calls?: unknown[] | null;
+};
 
 /** A paper in a benchmark, as the container lists it in <bench>/sources.json.
  *  A library paper lands there with status "reading" while the container is
@@ -134,6 +148,9 @@ export class HermesError extends Error {
  *  the conversation (STALE_TURN_MS) has to outlive it. */
 const TURN_TIMEOUT_MS = 25 * 60 * 1000;
 const SESSION_TIMEOUT_MS = 90 * 1000;
+/** Reading a session to reconcile a dead Worker's turn: never hold a page or
+ *  a new turn hostage to a slow agent. */
+const RECOVERY_TIMEOUT_MS = 10 * 1000;
 /** Fetching a PDF and extracting its text: an upload is still read inside the
  *  request; a library paper only waits for its entry to be claimed. */
 const SOURCE_TIMEOUT_MS = 2 * 60 * 1000;
@@ -156,9 +173,8 @@ export function hermesClient(baseUrl: string, apiKey: string): HermesClient {
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(timeoutMs),
       });
-    } catch (err) {
-      const timedOut = err instanceof Error && err.name === "TimeoutError";
-      throw new HermesError(timedOut ? "agent timed out" : "agent unreachable", timedOut ? 504 : 502);
+    } catch {
+      throw new HermesError("agent unreachable", 502);
     }
     if (!res.ok) {
       throw new HermesError(`agent returned ${res.status}`, 502);
@@ -166,11 +182,11 @@ export function hermesClient(baseUrl: string, apiKey: string): HermesClient {
     return (await res.json()) as Record<string, any>;
   }
 
-  async function get(path: string): Promise<Response> {
+  async function get(path: string, timeoutMs = SESSION_TIMEOUT_MS): Promise<Response> {
     try {
       return await fetch(root + path, {
         headers: { authorization: `Bearer ${apiKey}` },
-        signal: AbortSignal.timeout(SESSION_TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
       });
     } catch {
       throw new HermesError("agent unreachable", 502);
@@ -364,6 +380,18 @@ export function hermesClient(baseUrl: string, apiKey: string): HermesClient {
       const reply = data.message?.content;
       if (typeof reply !== "string") throw new HermesError("agent returned no reply", 502);
       return { reply, usage: data.usage ?? null };
+    },
+    async sessionMessages(sessionId, limit = 250) {
+      const path = `/api/sessions/${encodeURIComponent(sessionId)}/messages?limit=${Math.max(1, Math.min(500, limit))}&order=latest`;
+      const res = await get(path, RECOVERY_TIMEOUT_MS);
+      // A session can be gone (older container/profile). There is nothing to
+      // recover from it; the stale-lock path remains the fallback.
+      if (res.status === 404) return [];
+      const body = (await json(res)) as { data?: unknown };
+      if (!Array.isArray(body.data)) return [];
+      return body.data.filter(
+        (m): m is HermesSessionMessage => !!m && typeof m === "object" && !Array.isArray(m),
+      );
     },
   };
 }
