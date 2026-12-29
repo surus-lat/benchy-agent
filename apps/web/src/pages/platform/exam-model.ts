@@ -234,6 +234,21 @@ export function criteriaEntryStep(design: Design, criteria: Criterion[], starter
 }
 
 /**
+ * The screen 01 · Criterios opens on at mount time: where the researcher was
+ * last time in this browser beats what the files say, so a reload never moves
+ * their place — the agent writing the rubric while they are still on the
+ * design screen no longer skips them forward.
+ */
+export function criteriaEntryStepSaved(
+  saved: CriteriaStep | null,
+  design: Design,
+  criteria: Criterion[],
+  starter: boolean,
+): CriteriaStep {
+  return saved ?? criteriaEntryStep(design, criteria, starter);
+}
+
+/**
  * Whether the rubric blocks what comes after 01 · Criterios. An open exam with
  * no criteria has nothing for the judge to measure with: picking sources and
  * writing questions over it would test nothing, so the way forward stays shut

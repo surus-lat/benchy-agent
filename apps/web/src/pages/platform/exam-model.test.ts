@@ -4,6 +4,7 @@ import {
   correctOptionKey,
   criterionMet,
   criteriaEntryStep,
+  criteriaEntryStepSaved,
   deriveQuestionsCta,
   designComplete,
   designKeywords,
@@ -746,5 +747,21 @@ describe("deriveQuestionsCta", () => {
     ];
     const result = deriveQuestionsCta({ hasCriteria: true, questions: qs, isOpenExam: true });
     expect(result).toEqual({ action: "second-reading" });
+  });
+});
+
+
+describe("the step survives a reload", () => {
+  /** Criteria of the benchmark's own: written by the researcher or generated. */
+  const own = [{ key: "c1", weight: 5, description: "Identifica las posiciones centrales.", levels: [0, 1] }];
+
+  it("keeps the researcher where they were, whatever the files say", () => {
+    expect(criteriaEntryStepSaved("design", EMPTY_DESIGN, own, false)).toBe("design");
+    expect(criteriaEntryStepSaved("criteria", EMPTY_DESIGN, [], true)).toBe("criteria");
+  });
+
+  it("falls back to what the files decide when nothing was saved", () => {
+    expect(criteriaEntryStepSaved(null, EMPTY_DESIGN, own, false)).toBe("criteria");
+    expect(criteriaEntryStepSaved(null, EMPTY_DESIGN, [], true)).toBe("design");
   });
 });
