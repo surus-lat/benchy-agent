@@ -19,7 +19,7 @@ const orphan: CurrentUser = { id: "user_orphan", name: "", email: "o@x.edu", org
 
 type Call = { op: string; args: unknown[] };
 
-function fakeHermes(opts: { fail?: "chat" | "session" } = {}) {
+function fakeHermes(opts: { fail?: "chat" | "session"; stream?: "deltas" | "empty" } = {}) {
   const calls: Call[] = [];
   let sessions = 0;
   let running = false;
@@ -34,6 +34,22 @@ function fakeHermes(opts: { fail?: "chat" | "session" } = {}) {
       calls.push({ op: "chat", args: [sessionId, userId, message, speaker] });
       if (opts.fail === "chat") throw new HermesError("agent timed out", 504);
       return { reply: `eco: ${message}`, usage: { input_tokens: 1 } };
+    },
+    async chatStream(sessionId, userId, message, speaker) {
+      calls.push({ op: "chatStream", args: [sessionId, userId, message, speaker] });
+      if (opts.fail === "session") throw new HermesError("agent unreachable", 502);
+      // The agent's own event shapes: deltas while it works, one completed
+      // frame with the full reply. "empty" is a stream that ends without one.
+      const frames: { event: string; data: Record<string, unknown> }[] =
+        opts.stream === "empty"
+          ? [{ event: "run.started", data: {} }]
+          : [
+              { event: "assistant.delta", data: { delta: "eco: " } },
+              { event: "assistant.delta", data: { delta: message } },
+              { event: "assistant.completed", data: { content: `eco: ${message}` } },
+            ];
+      const body = frames.map((f) => `event: ${f.event}\ndata: ${JSON.stringify(f.data)}\n\n`).join("");
+      return new Response(body, { headers: { "content-type": "text/event-stream" } });
     },
     async sessionMessages(sessionId, limit) {
       calls.push({ op: "sessionMessages", args: [sessionId, limit] });
@@ -714,4 +730,65 @@ it("asks the container for the findings report and records who asked", async () 
   expect(calls.at(-1)).toEqual({ op: "startReport", args: ["qa/benchmark.yaml"] });
   const act = (await (await req(app, "GET", "/api/activity?bench=qa", ana)).json()) as { activity: { kind: string }[] };
   expect(act.activity.map((a) => a.kind)).toEqual(["report"]);
+});
+
+it("streams a turn: the stream passes through and the reply lands in D1 with the lock released", async () => {
+  const { client, calls } = fakeHermes();
+  const app = makeApp(client);
+  const { id } = (await (await req(app, "POST", "/api/conversations", ana, { title: "de Ana" })).json()) as { id: string };
+
+  const res = await req(app, "POST", `/api/conversations/${id}/turns/stream`, ana, { message: "Hola" });
+  expect(res.status).toBe(200);
+  expect(res.headers.get("content-type")).toBe("text/event-stream");
+  const text = await res.text();
+  expect(text).toContain("assistant.completed");
+
+  const msgs = (await (await req(app, "GET", `/api/conversations/${id}/messages`, ana)).json()) as {
+    messages: { role: string; content: string }[];
+  };
+  expect(msgs.messages.map((m) => [m.role, m.content])).toEqual([
+    ["user", "Hola"],
+    ["assistant", "eco: Hola"],
+  ]);
+  const [row] = await db.select().from(schema.conversations).where(eq(schema.conversations.id, id));
+  expect(row.turnStartedAt).toBeNull();
+  expect(row.title).toBe("de Ana");
+  expect(calls.find((x) => x.op === "chatStream")!.args.slice(0, 3)).toEqual(["hermes_1", ana.id, "Hola"]);
+});
+
+it("refuses a second streamed turn while one is in flight", async () => {
+  const { client } = fakeHermes();
+  const app = makeApp(client);
+  const { id } = (await (await req(app, "POST", "/api/conversations", ana, { title: "de Ana" })).json()) as { id: string };
+  await db.update(schema.conversations).set({ turnStartedAt: new Date() }).where(eq(schema.conversations.id, id));
+
+  const res = await req(app, "POST", `/api/conversations/${id}/turns/stream`, ana, { message: "otra" });
+  expect(res.status).toBe(409);
+  expect(((await res.json()) as { error: string }).error).toBe("TURN_IN_PROGRESS");
+});
+
+it("reconciles the reply from the session when the stream ends without content", async () => {
+  const { client, setSessionMessages } = fakeHermes({ stream: "empty" });
+  const t0 = Math.floor(Date.now() / 1000);
+  setSessionMessages([
+    { id: 10, role: "user", content: "pregunta larga", timestamp: t0 + 0.2 },
+    { id: 11, role: "assistant", content: "", tool_calls: [{ id: "c1" }], timestamp: t0 + 1 },
+    { id: 12, role: "assistant", content: "La respuesta del agente", timestamp: t0 + 2 },
+  ]);
+  const app = makeApp(client);
+  const { id } = (await (await req(app, "POST", "/api/conversations", ana, { title: "de Ana" })).json()) as { id: string };
+
+  const res = await req(app, "POST", `/api/conversations/${id}/turns/stream`, ana, { message: "pregunta larga" });
+  expect(res.status).toBe(200);
+  await res.text();
+
+  const msgs = (await (await req(app, "GET", `/api/conversations/${id}/messages`, ana)).json()) as {
+    messages: { role: string; content: string }[];
+  };
+  expect(msgs.messages.map((m) => [m.role, m.content])).toEqual([
+    ["user", "pregunta larga"],
+    ["assistant", "La respuesta del agente"],
+  ]);
+  const [row] = await db.select().from(schema.conversations).where(eq(schema.conversations.id, id));
+  expect(row.turnStartedAt).toBeNull();
 });

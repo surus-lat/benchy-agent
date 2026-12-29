@@ -3,7 +3,8 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { signOut, useSession } from "@/lib/auth-client";
 import { getImpersonateOrg, getImpersonateOrgName, setImpersonateOrg } from "../platform/impersonate";
-import { elapsedText, useElapsed, workingText } from "./working";
+import { elapsedText, useElapsed } from "./working";
+import { activityLabel, streamTurn } from "./sse";
 import { api, errorText, type Conversation, type FileContent, type Message, type WorkspaceFile } from "./api";
 import "./app.css";
 
@@ -25,6 +26,7 @@ export default function AgentApp() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [loadingMessages, setLoadingMessages] = useState(false);
   const [pending, setPending] = useState(false);
+  const [activity, setActivity] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
   const [files, setFiles] = useState<WorkspaceFile[] | null>(null);
@@ -102,9 +104,19 @@ export default function AgentApp() {
     if (!message || pending) return;
     setPending(true);
     setError(null);
+    setActivity(null);
     setDraft("");
     const local: Message = { id: `local-${Date.now()}`, role: "user", content: message, createdAt: new Date().toISOString() };
     setMessages((m) => [...m, local]);
+    const replyId = `local-reply-${Date.now()}`;
+    let streamed = "";
+    let completed: string | null = null;
+    const putReply = (content: string) =>
+      setMessages((m) => {
+        const next: Message = { id: replyId, role: "assistant", content, createdAt: new Date().toISOString() };
+        const at = m.findIndex((x) => x.id === replyId);
+        return at < 0 ? [...m, next] : m.map((x) => (x.id === replyId ? next : x));
+      });
     try {
       // Conversations are created on the first message, not on page visit.
       let id = activeId;
@@ -112,16 +124,37 @@ export default function AgentApp() {
         id = (await api.createConversation()).id;
         setActiveId(id);
       }
-      const { reply } = await api.sendTurn(id, message);
-      setMessages((m) => [
-        ...m,
-        { id: `local-reply-${Date.now()}`, role: "assistant", content: reply, createdAt: new Date().toISOString() },
-      ]);
+      await streamTurn(id, message, (frame) => {
+        if (frame.event === "assistant.delta") {
+          const delta = frame.data.delta;
+          if (typeof delta === "string") {
+            streamed += delta;
+            putReply(streamed);
+          }
+        } else if (frame.event === "assistant.completed") {
+          const content = frame.data.content;
+          if (typeof content === "string") {
+            completed = content;
+            putReply(content);
+          }
+        } else if (frame.event === "tool.progress") {
+          setActivity(activityLabel(frame.data.tool_name));
+        }
+      });
+      // D1 is the authoritative list once the turn is written.
+      try {
+        setMessages((await api.messages(id)).messages);
+      } catch {
+        // The refetch failed: keep what the stream showed.
+        const fallback = completed ?? (streamed || null);
+        if (fallback) putReply(fallback);
+      }
     } catch (err) {
       setError(errorText(err));
       if (!activeId) setDraft(message); // nothing was saved; give the text back
     } finally {
       setPending(false);
+      setActivity(null);
       void refreshConversations();
       void refreshFiles(); // the agent may have written or run something
     }
@@ -202,7 +235,7 @@ export default function AgentApp() {
                 {messages.map((m) => (
                   <MessageView key={m.id} message={m} />
                 ))}
-                {pending && <Working />}
+                {pending && <Working activity={activity} />}
               </>
             )}
             {error && <p className="ba-error" role="alert">{error}</p>}
@@ -259,12 +292,13 @@ function MessageView({ message }: { message: Message }) {
   );
 }
 
-function Working() {
+/** The agent's status line while it works: what it is doing, and how long. */
+function Working({ activity }: { activity: string | null }) {
   const seconds = useElapsed(true);
   return (
     <div className="ba-working" role="status">
       <Pip state="thinking" />
-      <span>{workingText(seconds)}</span>
+      <span>{activity ?? "trabajando"}</span>
       <span className="ba-muted ba-mono">{elapsedText(seconds)}</span>
     </div>
   );

@@ -12,6 +12,8 @@ export interface HermesClient {
   createSession(userId: string): Promise<string>;
   /** One synchronous agent turn in an existing session. */
   chat(sessionId: string, userId: string, message: string, speaker: string): Promise<HermesTurn>;
+  /** One streaming agent turn: the agent's event stream, to pass through as-is. */
+  chatStream(sessionId: string, userId: string, message: string, speaker: string): Promise<Response>;
   /** The latest messages of a session, for recovering a turn whose Worker
    *  died after Hermes answered but before it persisted the reply. */
   sessionMessages(sessionId: string, limit?: number): Promise<HermesSessionMessage[]>;
@@ -380,6 +382,28 @@ export function hermesClient(baseUrl: string, apiKey: string): HermesClient {
       const reply = data.message?.content;
       if (typeof reply !== "string") throw new HermesError("agent returned no reply", 502);
       return { reply, usage: data.usage ?? null };
+    },
+    async chatStream(sessionId, userId, message, speaker) {
+      let res: Response;
+      try {
+        res = await fetch(root + `/api/sessions/${encodeURIComponent(sessionId)}/chat/stream`, {
+          method: "POST",
+          headers: {
+            authorization: `Bearer ${apiKey}`,
+            "content-type": "application/json",
+            "x-hermes-session-key": `user:${userId}`,
+          },
+          body: JSON.stringify({ message, system_message: speaker }),
+          signal: AbortSignal.timeout(TURN_TIMEOUT_MS),
+        });
+      } catch (err) {
+        const timedOut = err instanceof Error && err.name === "TimeoutError";
+        throw new HermesError(timedOut ? "agent timed out" : "agent unreachable", timedOut ? 504 : 502);
+      }
+      // The body is only handed over once the agent accepted the turn: a
+      // refused start is an error here, not an empty stream.
+      if (!res.ok) throw new HermesError(`agent returned ${res.status}`, 502);
+      return res;
     },
     async sessionMessages(sessionId, limit = 250) {
       const path = `/api/sessions/${encodeURIComponent(sessionId)}/messages?limit=${Math.max(1, Math.min(500, limit))}&order=latest`;

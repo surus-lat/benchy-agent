@@ -1,4 +1,4 @@
-import { elapsedText, useElapsed, workingText } from "../app/working";
+import { elapsedText, useElapsed } from "../app/working";
 import { useAnalysis } from "./results";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Link, useLocation } from "wouter";
@@ -82,11 +82,11 @@ type StageState = "done" | "current" | "pending" | "blocked";
 
 
 /** The agent's panel while it works: what it is doing by time, and how long. */
-function PendingLine() {
+function PendingLine({ activity }: { activity: string | null }) {
   const seconds = useElapsed(true);
   return (
     <div className="ws-pending" role="status">
-      {workingText(seconds)} <span className="ws-pending-time">{elapsedText(seconds)}</span>
+      {activity ?? "trabajando"} <span className="ws-pending-time">{elapsedText(seconds)}</span>
     </div>
   );
 }
@@ -2956,6 +2956,15 @@ function AgentWindow({
 }) {
   const [draft, setDraft] = useState("");
   const thread = useRef<HTMLDivElement>(null);
+  // The composer grows with its content, capped so a long paste cannot swallow
+  // the thread — the same behaviour the dedicated chat page has.
+  const composerRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const el = composerRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = Math.min(el.scrollHeight, 160) + "px";
+  }, [draft]);
   const items: ThreadItem[] = useMemo(() => {
     const all: ThreadItem[] = [
       ...chat.messages.map((m) => ({ kind: "msg" as const, at: Date.parse(m.createdAt) || 0, m })),
@@ -3049,7 +3058,7 @@ function AgentWindow({
               </div>
             );
           })}
-          {chat.pending && <PendingLine />}
+          {chat.pending && <PendingLine activity={chat.activity} />}
           {chat.error && (
             <p className="ws-note fail" role="alert">
               {chat.error}
@@ -3102,6 +3111,7 @@ function AgentWindow({
               rows={1}
               lang="es"
               spellCheck={spellcheckFor("es")}
+              ref={composerRef}
               value={draft}
               placeholder="Escribile al agente…"
               aria-label="Mensaje para el agente"

@@ -32,6 +32,9 @@ function fakeHermes(states: Record<string, unknown>, opts: { down?: boolean } = 
     async chat() {
       return { reply: "", usage: null };
     },
+    async chatStream() {
+      return new Response("", { status: 200 });
+    },
     async listFiles() {
       return { files: [], truncated: false };
     },

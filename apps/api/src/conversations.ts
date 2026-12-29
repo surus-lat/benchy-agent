@@ -301,17 +301,32 @@ export function createConversationsApp(deps: ConversationsDeps) {
     return c.json({ messages });
   });
 
-  app.post("/api/conversations/:id/turns", async (c) => {
+  /** The opening both turn routes share: recover a dead Worker's answer, take
+   *  the per-conversation lock (a second turn gets the 409), insert the user
+   *  message and build the speaker line. */
+  async function beginTurn(c: any): Promise<
+    | {
+        ok: true;
+        conversation: NonNullable<Awaited<ReturnType<typeof ownConversation>>>;
+        agent: HermesClient;
+        user: CurrentUser & { orgId: string };
+        message: string;
+        userMessageId: string;
+        lockAt: Date;
+        speaker: string;
+      }
+    | { ok: false; response: Response }
+  > {
     const user = c.get("user");
     const parsed = turnSchema.safeParse(await c.req.json().catch(() => null));
-    if (!parsed.success) return c.json({ error: "INVALID_BODY" }, 400);
+    if (!parsed.success) return { ok: false, response: c.json({ error: "INVALID_BODY" }, 400) };
     const { message } = parsed.data;
 
     const conversation = await ownConversation(c.req.param("id"), user.id);
-    if (!conversation) return c.json({ error: "NOT_FOUND" }, 404);
+    if (!conversation) return { ok: false, response: c.json({ error: "NOT_FOUND" }, 404) };
 
     const agent = await deps.agentFor(user.orgId);
-    if (!agent) return c.json({ error: "AGENT_NOT_PROVISIONED" }, 503);
+    if (!agent) return { ok: false, response: c.json({ error: "AGENT_NOT_PROVISIONED" }, 503) };
 
     // A previous turn may have finished in Hermes while its Worker died
     // before writing the reply. Recover it first: then the conversation is
@@ -348,47 +363,62 @@ export function createConversationsApp(deps: ConversationsDeps) {
         ),
       )
       .returning({ id: schema.conversations.id });
-    if (locked.length === 0) return c.json({ error: "TURN_IN_PROGRESS" }, 409);
+    if (locked.length === 0) return { ok: false, response: c.json({ error: "TURN_IN_PROGRESS" }, 409) };
 
-    try {
-      const userMessageId = newId("msg_");
-      await db.insert(schema.conversationMessages).values({
-        id: userMessageId,
-        conversationId: conversation.id,
-        role: "user",
-        content: message,
-        createdAt: lockAt,
-      });
+    const userMessageId = newId("msg_");
+    await db.insert(schema.conversationMessages).values({
+      id: userMessageId,
+      conversationId: conversation.id,
+      role: "user",
+      content: message,
+      createdAt: lockAt,
+    });
 
-      // The agent edits these same files with its own tools, where no HTTP gate
-      // reaches: so the turn tells it what is frozen, and why.
-      let speaker = speakerLine(user);
-      if (conversation.bench && conversation.bench !== "new") {
-        const frozen = await publishedLock(user.orgId, conversation.bench);
-        if (frozen !== null) {
-          speaker +=
-            `\n\nThe benchmark ${conversation.bench} is published as v${frozen}. Its definition is frozen: do not edit ` +
-            `benchmark.yaml, the exam, the questions or their papers, and never write inside ${conversation.bench}/published/. ` +
-            `Running evaluations and rewriting the findings report still work. To change the definition, the researcher has ` +
-            `to revert the publication in the app first — ask them if that is what the request needs.`;
-        }
-      } else {
-        // A conversation not tied to one benchmark still edits files in the same
-        // workspace: name what is frozen there, so the agent reads it before it tries.
-        const published = await db
-          .select({ bench: schema.benchPublications.bench, version: schema.benchPublications.version })
-          .from(schema.benchPublications)
-          .where(and(eq(schema.benchPublications.orgId, user.orgId), eq(schema.benchPublications.state, "published")))
-          .orderBy(schema.benchPublications.bench)
-          .limit(12);
-        if (published.length) {
-          speaker +=
-            `\n\nPublished in this workspace: ${published.map((p) => `${p.bench} (v${p.version})`).join(", ")}. Their ` +
-            `definitions are frozen — do not edit their benchmark.yaml, exam, questions or papers, and never write inside ` +
-            `their published/ folders. To change one, the researcher has to revert its publication in the app first.`;
-        }
+    // The agent edits these same files with its own tools, where no HTTP gate
+    // reaches: so the turn tells it what is frozen, and why.
+    let speaker = speakerLine(user);
+    if (conversation.bench && conversation.bench !== "new") {
+      const frozen = await publishedLock(user.orgId, conversation.bench);
+      if (frozen !== null) {
+        speaker +=
+          `\n\nThe benchmark ${conversation.bench} is published as v${frozen}. Its definition is frozen: do not edit ` +
+          `benchmark.yaml, the exam, the questions or their papers, and never write inside ${conversation.bench}/published/. ` +
+          `Running evaluations and rewriting the findings report still work. To change the definition, the researcher has ` +
+          `to revert the publication in the app first — ask them if that is what the request needs.`;
       }
+    } else {
+      // A conversation not tied to one benchmark still edits files in the same
+      // workspace: name what is frozen there, so the agent reads it before it tries.
+      const published = await db
+        .select({ bench: schema.benchPublications.bench, version: schema.benchPublications.version })
+        .from(schema.benchPublications)
+        .where(and(eq(schema.benchPublications.orgId, user.orgId), eq(schema.benchPublications.state, "published")))
+        .orderBy(schema.benchPublications.bench)
+        .limit(12);
+      if (published.length) {
+        speaker +=
+          `\n\nPublished in this workspace: ${published.map((p) => `${p.bench} (v${p.version})`).join(", ")}. Their ` +
+          `definitions are frozen — do not edit their benchmark.yaml, exam, questions or papers, and never write inside ` +
+          `their published/ folders. To change one, the researcher has to revert its publication in the app first.`;
+      }
+    }
+    return { ok: true, conversation, agent, user, message, userMessageId, lockAt, speaker };
+  }
 
+  /** Clear only our own lock. If a slow turn was reclaimed or recovered by
+   *  another request, that newer lock belongs to somebody else. */
+  async function releaseLock(conversationId: string, lockAt: Date) {
+    await db
+      .update(schema.conversations)
+      .set({ turnStartedAt: null })
+      .where(and(eq(schema.conversations.id, conversationId), eq(schema.conversations.turnStartedAt, lockAt)));
+  }
+
+  app.post("/api/conversations/:id/turns", async (c) => {
+    const begin = await beginTurn(c);
+    if (!begin.ok) return begin.response;
+    const { conversation, agent, user, message, userMessageId, lockAt, speaker } = begin;
+    try {
       let turn;
       try {
         turn = await agent.chat(conversation.hermesSessionId, user.id, message, speaker);
@@ -419,18 +449,130 @@ export function createConversationsApp(deps: ConversationsDeps) {
       }
       return c.json({ reply: turn.reply, usage: turn.usage });
     } finally {
-      // Clear only our own lock. If a slow turn was reclaimed or recovered by
-      // another request, that newer lock belongs to somebody else.
-      await db
-        .update(schema.conversations)
-        .set({ turnStartedAt: null })
-        .where(
-          and(
-            eq(schema.conversations.id, conversation.id),
-            eq(schema.conversations.turnStartedAt, lockAt),
-          ),
-        );
+      await releaseLock(conversation.id, lockAt);
     }
+  });
+
+  // The same turn, streamed: the agent's event stream passes through to the
+  // browser while it works, and the reply lands in D1 when the stream ends —
+  // or is reconciled from the session if the browser left mid-turn.
+  app.post("/api/conversations/:id/turns/stream", async (c) => {
+    const begin = await beginTurn(c);
+    if (!begin.ok) return begin.response;
+    const { conversation, agent, user, message, userMessageId, lockAt, speaker } = begin;
+
+    let agentRes: Response;
+    try {
+      agentRes = await agent.chatStream(conversation.hermesSessionId, user.id, message, speaker);
+    } catch (err) {
+      await releaseLock(conversation.id, lockAt);
+      return agentFailure(c, err);
+    }
+    if (!agentRes.body) {
+      await releaseLock(conversation.id, lockAt);
+      return agentFailure(c, new HermesError("agent returned no body", 502));
+    }
+
+    let settled = false;
+    let accumulated = "";
+    let completed: string | null = null;
+    let buffer = "";
+    const decoder = new TextDecoder();
+
+    const persist = async (reply: string | null) => {
+      if (reply) {
+        await db
+          .insert(schema.conversationMessages)
+          .values({
+            id: replyIdFor(userMessageId),
+            conversationId: conversation.id,
+            role: "assistant",
+            content: reply,
+            createdAt: new Date(),
+          })
+          .onConflictDoNothing();
+        await db
+          .update(schema.conversations)
+          .set({ updatedAt: new Date(), title: conversation.title ?? titleFrom(message) })
+          .where(eq(schema.conversations.id, conversation.id));
+        if (conversation.bench && conversation.bench !== "new") {
+          await log(user, conversation.bench, "agent", "trabajó con el agente");
+        }
+        return;
+      }
+      // Nothing usable in the stream: the session itself still holds the last
+      // final answer of this turn, if the agent got that far.
+      try {
+        const recovery = await recoverCompletedTurn({ ...conversation, turnStartedAt: lockAt }, agent);
+        if (recovery.recovered && conversation.bench && conversation.bench !== "new") {
+          await log(user, conversation.bench, "agent", "trabajó con el agente");
+        }
+      } catch {
+        // Nothing to recover from; the lock is released either way.
+      }
+    };
+
+    const finish = async (reply: string | null) => {
+      if (settled) return;
+      settled = true;
+      try {
+        await persist(reply);
+      } finally {
+        await releaseLock(conversation.id, lockAt);
+      }
+    };
+
+    // Frames are blank-line separated; only the reply-carrying events matter
+    // here, everything else rides through untouched.
+    const handleFrame = (frame: string) => {
+      let event = "";
+      const dataLines: string[] = [];
+      for (const raw of frame.split("\n")) {
+        const line = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
+        if (line.startsWith("event:")) event = line.slice(6).trim();
+        else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+      }
+      if (!dataLines.length) return;
+      let data: Record<string, unknown>;
+      try {
+        data = JSON.parse(dataLines.join("\n")) as Record<string, unknown>;
+      } catch {
+        return;
+      }
+      if (event === "assistant.delta" && typeof data.delta === "string") accumulated += data.delta;
+      else if (event === "assistant.completed" && typeof data.content === "string") completed = data.content;
+    };
+
+    const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, controller) {
+        controller.enqueue(chunk);
+        buffer += decoder.decode(chunk, { stream: true });
+        let boundary: number;
+        while ((boundary = buffer.search(/\n\n|\r\n\r\n/)) >= 0) {
+          const frame = buffer.slice(0, boundary);
+          buffer = buffer.slice(boundary + (buffer.startsWith("\r\n", boundary) ? 4 : 2));
+          handleFrame(frame);
+        }
+      },
+      flush() {
+        return finish(completed ?? (accumulated.trim() ? accumulated : null));
+      },
+      cancel() {
+        // The browser left mid-stream: keep the session's answer if it has one.
+        return finish(null);
+      },
+    });
+
+    agentRes.body
+      .pipeTo(writable)
+      .catch(() => {
+        // The agent's stream broke mid-turn: best-effort reconcile, release.
+        void finish(completed ?? (accumulated.trim() ? accumulated : null));
+      });
+
+    return c.newResponse(readable, {
+      headers: { "content-type": "text/event-stream", "cache-control": "no-store" },
+    });
   });
 
   // The org's workspace — benchmarks are org-visible, so any member may read.

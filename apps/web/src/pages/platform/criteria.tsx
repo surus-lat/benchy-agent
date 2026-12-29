@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { api, spellcheckFor, type LibraryCriterion } from "./data";
 import {
   addCriterion,
-  criteriaEntryStep,
+  criteriaEntryStepSaved,
   designKeywords,
   designComplete,
   hasDesign,
@@ -170,6 +170,28 @@ const localForget = (key: string) => {
   }
 };
 
+/** Where the researcher was inside 01 · Criterios. The step is the
+ *  researcher's place, not the files' verdict: a reload opens where they were,
+ *  even when the agent has written the rubric while they worked on the design. */
+const STEP_KEY = "benchy-criteria-step:";
+
+const localStep = (key: string): CriteriaStep | null => {
+  try {
+    const v = localStorage.getItem(key);
+    return v === "design" || v === "criteria" ? v : null;
+  } catch {
+    return null;
+  }
+};
+
+const localStepSet = (key: string, step: CriteriaStep) => {
+  try {
+    localStorage.setItem(key, step);
+  } catch {
+    // Private mode: the step simply does not survive the reload.
+  }
+};
+
 export function CriteriaStage({
   bench,
   benchTitle,
@@ -219,8 +241,11 @@ export function CriteriaStage({
    *  opens straight in the rubric. */
   const [startedWithDesign] = useState(() => designComplete(exam.design));
   const [step, setStep] = useState<CriteriaStep>(() =>
-    criteriaEntryStep(exam.design, criteria, criteria.length === 0 || isStarterRubric(criteria)),
+    criteriaEntryStepSaved(localStep(STEP_KEY + bench), exam.design, criteria, criteria.length === 0 || isStarterRubric(criteria)),
   );
+  // The step is remembered per benchmark so a reload lands where the
+  // researcher was, not where the files have grown to.
+  useEffect(() => localStepSet(STEP_KEY + bench, step), [bench, step]);
   const [generating, setGenerating] = useState(false);
   const generatingRef = useRef(false);
   /** The agent was already asked for this benchmark's first rubric. */
@@ -427,19 +452,19 @@ export function CriteriaStage({
       <div className="ws-crit-page ws-pad-lg">
         <div className="ws-criteria">
           <header className="ws-crit-hero">
+            {step === "criteria" && (
+              <button className="ws-link ws-crit-back" onClick={() => setStep("design")}>
+                ← Volver al diseño · paso 1
+              </button>
+            )}
             <p className="ws-eyebrow">01 · Criterios de evaluación · {benchTitle} · Paso {step === "design" ? "1" : "2"} de 2</p>
             <div className="ws-crit-title">
               <h2>{step === "design" ? "¿Qué queremos averiguar?" : "¿Cómo se mide cada respuesta?"}</h2>
-              {step === "criteria" && (
+              {step === "criteria" && openExam && (
                 <span className="ws-crit-tools">
-                  <button className="ws-link" onClick={() => setStep("design")}>
-                    Volver al diseño
-                  </button>
-                  {openExam && (
-                    <span className="ws-crit-count mono" title={`Máximo ${MAX_CRITERIA} criterios`}>
-                      {criteria.length} de {MAX_CRITERIA}
-                    </span>
-                  )}
+                  <span className="ws-crit-count mono" title={`Máximo ${MAX_CRITERIA} criterios`}>
+                    {criteria.length} de {MAX_CRITERIA}
+                  </span>
                 </span>
               )}
             </div>
