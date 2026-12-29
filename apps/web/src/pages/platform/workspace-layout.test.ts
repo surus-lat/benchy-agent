@@ -10,6 +10,9 @@ import { resolve } from "path";
 
 const css = readFileSync(resolve(__dirname, "workspace.css"), "utf-8");
 const tsx = readFileSync(resolve(__dirname, "workspace.tsx"), "utf-8");
+const platformCss = readFileSync(resolve(__dirname, "platform.css"), "utf-8");
+const agentChat = readFileSync(resolve(__dirname, "agent-chat.ts"), "utf-8");
+const agentApp = readFileSync(resolve(__dirname, "../app/agent-app.tsx"), "utf-8");
 
 // One rule block, from its selector to the closing brace.
 function block(re: RegExp): string {
@@ -91,5 +94,25 @@ describe("authorship layout regressions", () => {
   it("scrolls only the evaluation provider list", () => {
     expect(block(/\.ws-grid2\.eval\s*\{[^}]*\}/)).toMatch(/grid-template-rows:\s*auto\s+minmax\(0,\s*1fr\)\s+auto/);
     expect(block(/\.ws-grid2\.eval\s*>\s*\.ws-syscard\s*>\s*\.ws-systems\s*\{[^}]*\}/)).toMatch(/overflow-y:\s*auto/);
+  });
+});
+
+describe("live chat UX", () => {
+  it("the process badge floats bottom-left, clear of the chat field", () => {
+    const b = platformCss.match(/\.bp-procs\s*\{[^}]*\}/);
+    expect(b).toBeTruthy();
+    expect(b![0]).toMatch(/left:\s*16px/);
+    expect(b![0]).toMatch(/align-items:\s*flex-start/);
+    expect(b![0]).not.toMatch(/right:\s*16px/);
+  });
+
+  it("the workspace composer grows with its content, capped", () => {
+    expect(tsx).toMatch(/el\.style\.height = Math\.min\(el\.scrollHeight, 160\)/);
+  });
+
+  it("both chat surfaces stream the turn and grow local bubbles", () => {
+    expect(agentChat).toMatch(/streamTurn\(/);
+    expect(agentApp).toMatch(/streamTurn\(/);
+    expect(agentChat).toMatch(/activityLabel\(/);
   });
 });
