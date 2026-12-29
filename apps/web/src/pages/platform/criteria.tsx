@@ -452,19 +452,19 @@ export function CriteriaStage({
       <div className="ws-crit-page ws-pad-lg">
         <div className="ws-criteria">
           <header className="ws-crit-hero">
+            {step === "criteria" && (
+              <button className="ws-link ws-crit-back" onClick={() => setStep("design")}>
+                ← Volver al diseño · paso 1
+              </button>
+            )}
             <p className="ws-eyebrow">01 · Criterios de evaluación · {benchTitle} · Paso {step === "design" ? "1" : "2"} de 2</p>
             <div className="ws-crit-title">
               <h2>{step === "design" ? "¿Qué queremos averiguar?" : "¿Cómo se mide cada respuesta?"}</h2>
-              {step === "criteria" && (
+              {step === "criteria" && openExam && (
                 <span className="ws-crit-tools">
-                  <button className="ws-link" onClick={() => setStep("design")}>
-                    Volver al diseño
-                  </button>
-                  {openExam && (
-                    <span className="ws-crit-count mono" title={`Máximo ${MAX_CRITERIA} criterios`}>
-                      {criteria.length} de {MAX_CRITERIA}
-                    </span>
-                  )}
+                  <span className="ws-crit-count mono" title={`Máximo ${MAX_CRITERIA} criterios`}>
+                    {criteria.length} de {MAX_CRITERIA}
+                  </span>
                 </span>
               )}
             </div>

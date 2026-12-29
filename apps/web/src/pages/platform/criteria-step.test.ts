@@ -16,4 +16,11 @@ describe("01 · Criterios keeps the researcher's step", () => {
   it("remembers the step on every change", () => {
     expect(src).toMatch(/localStepSet\(STEP_KEY \+ bench, step\)/);
   });
+
+  it("puts the back control at the top of the stage, not beside the title", () => {
+    const hero = src.slice(src.indexOf("<header"), src.indexOf("<h2>"));
+    expect(hero).toMatch(/ws-crit-back/);
+    const tools = src.slice(src.indexOf("ws-crit-tools"), src.indexOf("</span>", src.indexOf("ws-crit-tools")));
+    expect(tools).not.toMatch(/setStep\("design"\)/);
+  });
 });

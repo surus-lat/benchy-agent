@@ -138,6 +138,9 @@
 .ws-link { display: inline; border: 0; background: none; padding: 0; color: var(--amber-ink); cursor: pointer; text-decoration: none; }
 .ws-link:hover { text-decoration: underline; }
 .ws-link.sm { font-size: 11.5px; }
+/* The back control of 01 · Criterios sits at the top of the stage, where a
+   back control is expected, not beside the title. */
+.ws-crit-back { align-self: flex-start; font-size: 12.5px; }
 .ws-toolbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
 .ws-saved { font: 400 12px var(--mono); color: var(--muted); white-space: nowrap; }
 /* The stage's next step, kept out of the working area; the tooltip explains it. */
